@@ -893,7 +893,8 @@ mod editor_tests {
         assert_eq!(copied(&out), ["A\tB\n1\t2\n"]);
         assert_eq!(text(&app), "");
         paste(&mut app, "A\tB\n1\t2\n");
-        assert_eq!(text(&app), table);
+        // (An emptied document has the line breaks of the system.)
+        assert_eq!(text(&app).replace("\r\n", "\n"), table);
 
         // Raw view: the Markdown is the text.
         let mut app = app_with_text("**a**");
