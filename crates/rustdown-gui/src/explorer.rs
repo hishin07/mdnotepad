@@ -325,6 +325,7 @@ mod tests {
     use std::{fs, sync::Arc, time::Duration};
 
     use super::*;
+    use crate::commands::AppCommand;
     use crate::{explorer_fs::test_temp_dir, explorer_tree::RowKind};
 
     fn run(app: &mut RustdownApp, cmd: ExplorerCommand) {
