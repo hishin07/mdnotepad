@@ -1,6 +1,7 @@
 //! View → Focus mode (F11): full screen with nothing but the document, its
 //! text in a centred column.  F11 or Escape leaves it.
 
+use crate::lang::tr;
 use eframe::egui;
 
 use crate::RustdownApp;
@@ -50,7 +51,7 @@ impl RustdownApp {
             .show(ctx, |ui| {
                 ui.multiply_opacity(opacity);
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.label("Focus mode: press F11 or Esc to leave");
+                    ui.label(tr("Focus mode: press F11 or Esc to leave"));
                 });
             });
     }

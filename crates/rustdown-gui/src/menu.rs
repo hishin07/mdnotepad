@@ -12,6 +12,7 @@
 //! [`popup_style`] and draws its items with [`menu_row`], so they all have
 //! the geometry of Windows 11 menus (`WinUI` `MenuFlyout`, mouse input).
 
+use crate::lang::tr;
 use eframe::egui::{
     self, Color32, Painter, Pos2, Rangef, Rect, Sense, Stroke,
     containers::menu::{MenuConfig, MenuState, SubMenu},
@@ -140,7 +141,7 @@ impl Trailing {
     /// The shortcut of `cmd`, if it has one.
     pub(crate) fn shortcut_of(ctx: &egui::Context, cmd: &AppCommand) -> Self {
         cmd.shortcut().map_or(Self::Nothing, |shortcut| {
-            Self::Shortcut(ctx.format_shortcut(&shortcut))
+            Self::Shortcut(crate::lang::keys(ctx, &shortcut))
         })
     }
 }
@@ -451,18 +452,18 @@ impl RustdownApp {
     }
 
     fn menus(&mut self, ui: &mut egui::Ui) {
-        let file = ui.menu_button("File", |ui| {
+        let file = ui.menu_button(tr("File"), |ui| {
             slide_in(ui);
             self.file_menu(ui);
         });
-        let edit = ui.menu_button("Edit", |ui| {
+        let edit = ui.menu_button(tr("Edit"), |ui| {
             slide_in(ui);
             self.edit_menu(ui);
         });
         if edit.inner.is_none() {
             self.forget_undo_cache();
         }
-        let view = ui.menu_button("View", |ui| {
+        let view = ui.menu_button(tr("View"), |ui| {
             slide_in(ui);
             self.view_menu(ui);
         });
@@ -553,7 +554,7 @@ impl RustdownApp {
     fn view_menu(&mut self, ui: &mut egui::Ui) {
         for mode in Mode::ALL {
             let mark = Mark::Radio(self.mode == mode);
-            let label = mode.short_label();
+            let label = mode.menu_label();
             self.menu_entry(ui, label, mark, true, AppCommand::SetMode(mode));
         }
         separator(ui);
@@ -624,8 +625,8 @@ impl RustdownApp {
         }
         let hint = Trailing::shortcut_of(ui.ctx(), &AppCommand::ToggleOutline);
         let hint = match hint {
-            Trailing::Shortcut(keys) => format!("Sections ({keys})"),
-            _ => "Sections".to_owned(),
+            Trailing::Shortcut(keys) => format!("{} ({keys})", tr("Outline")),
+            _ => tr("Outline").to_owned(),
         };
         if response.on_hover_text(hint).clicked() {
             self.execute(AppCommand::ToggleOutline, ui.ctx());
@@ -662,7 +663,7 @@ impl RustdownApp {
                 paint_gear(painter, rect.center(), color);
             }
         }
-        response.on_hover_text("Settings");
+        response.on_hover_text(tr("Settings"));
         popup.show(|ui| {
             slide_in(ui);
             self.settings_menu(ui);
@@ -677,7 +678,7 @@ impl RustdownApp {
         }
         separator(ui);
         caption(ui, OPEN_FILES_CAPTION);
-        for (label, on) in [("New window", true), ("New tab", false)] {
+        for (label, on) in [("New window", true), ("A new tab", false)] {
             let mark = Mark::Radio(self.new_windows == on);
             self.menu_entry(ui, label, mark, true, AppCommand::SetNewWindows(on));
         }
@@ -733,7 +734,7 @@ impl RustdownApp {
                 .suffix(" %")
                 .step_by(10.0)
                 .fixed_decimals(0);
-            let response = ui.add(slider).on_hover_text(ZOOM_SLIDER_HINT);
+            let response = ui.add(slider).on_hover_text(tr(ZOOM_SLIDER_HINT));
             if response.dragged() {
                 ui.data_mut(|data| data.insert_temp(dragged_id, percent));
             } else {
@@ -778,7 +779,9 @@ impl RustdownApp {
                             typed.trim().parse().ok()
                         }
                     });
-                ui.add(slider).on_hover_text(WHEEL_SLIDER_HINT).changed()
+                ui.add(slider)
+                    .on_hover_text(tr(WHEEL_SLIDER_HINT))
+                    .changed()
             })
             .inner;
         if changed {
@@ -813,7 +816,7 @@ impl RustdownApp {
         cmd: AppCommand,
     ) {
         let trailing = Trailing::shortcut_of(ui.ctx(), &cmd);
-        let response = menu_row(ui, label, mark, &trailing, enabled);
+        let response = menu_row(ui, tr(label), mark, &trailing, enabled);
         if response.clicked() {
             self.execute(cmd, ui.ctx());
             // Menus close on any click anyway; the settings menu (which
@@ -826,6 +829,11 @@ impl RustdownApp {
 /// An item without a shortcut, for popups whose actions are not
 /// [`AppCommand`]s (the explorer's context menus).  Whether it was clicked.
 pub(crate) fn plain_row(ui: &mut egui::Ui, label: &str, mark: Mark) -> bool {
+    plain_row_as_is(ui, tr(label), mark)
+}
+
+/// [`plain_row`] for a word of the document, not of the interface.
+pub(crate) fn plain_row_as_is(ui: &mut egui::Ui, label: &str, mark: Mark) -> bool {
     menu_row(ui, label, mark, &Trailing::Nothing, true).clicked()
 }
 
@@ -856,7 +864,7 @@ pub(crate) fn submenu<R>(
     // The id the row is about to get (as egui's submenu button does).
     let submenu_id = SubMenu::id_from_widget_id(ui.next_auto_id());
     let open = MenuState::from_ui(ui, |state, _| state.open_item == Some(submenu_id));
-    let response = row_ui(ui, label, Mark::None, &Trailing::Submenu, open);
+    let response = row_ui(ui, tr(label), Mark::None, &Trailing::Submenu, open);
     SubMenu::new()
         .show(ui, &response, |ui| {
             slide_in(ui);
@@ -987,7 +995,7 @@ fn caption(ui: &mut egui::Ui, text: &str) {
     let font = egui::TextStyle::Small.resolve(ui.style());
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+        .layout_no_wrap(tr(text).to_owned(), font, Color32::PLACEHOLDER);
     let text_x = text_offset(ui);
     let width = text_x + galley.size().x + MENU_ROW_PADDING_X;
     let (_, rect) = ui.allocate_space(vec2(width, MENU_CAPTION_HEIGHT));
@@ -1396,7 +1404,7 @@ mod tests {
         assert_eq!(ui.ctx.theme(), egui::Theme::Dark);
 
         let _ = open(&mut ui, &mut app, gear);
-        let _ = ui.click_text(&mut app, "New tab");
+        let _ = ui.click_text(&mut app, "A new tab");
         assert!(!app.new_windows);
         let _ = open(&mut ui, &mut app, gear);
         let _ = ui.click_text(&mut app, "Continue the previous session");

@@ -6,6 +6,7 @@
 //! when the window closes; only the first window does this (a
 //! `--new-window` one starts fresh and leaves the session alone).
 
+use crate::lang::tr;
 use std::{
     collections::HashSet,
     fs,
@@ -171,9 +172,11 @@ fn restore_tab(entry: SessionTab, unsaved: Option<String>) -> Option<Tab> {
         tab.note_text_changed(false);
         if changed_on_disk {
             tab.error = Some(
-                "This file changed on disk since these unsaved edits were made. \
-                 Check it before saving."
-                    .to_owned(),
+                tr(
+                    "This file changed on disk since these unsaved edits were made. \
+                 Check it before saving.",
+                )
+                .to_owned(),
             );
         }
     }

@@ -3,6 +3,7 @@
 //! and text files; every file with "Show all files"), which a background
 //! thread finds, so a big folder never holds up the window.
 
+use crate::lang::tr;
 use std::{
     path::{Path, PathBuf},
     sync::mpsc,
@@ -155,7 +156,7 @@ impl QuickOpen {
                     ui.set_width(WIDTH);
                     let edit = ui.add(
                         egui::TextEdit::singleline(&mut self.query)
-                            .hint_text("Type part of a file name")
+                            .hint_text(tr("Type part of a file name"))
                             .desired_width(f32::INFINITY),
                     );
                     edit.request_focus();
@@ -165,11 +166,11 @@ impl QuickOpen {
                     ui.add_space(4.0);
                     if matches.is_empty() {
                         let note = if self.scan.is_some() {
-                            "Looking through the folder…"
+                            tr("Looking through the folder…")
                         } else if self.files.is_empty() {
-                            "Open a folder to find its files here."
+                            tr("Open a folder to find its files here.")
                         } else {
-                            "No matching files."
+                            tr("No matching files.")
                         };
                         ui.weak(note);
                     }

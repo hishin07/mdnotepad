@@ -7,6 +7,7 @@
 //!   Windows 10 and 11 PC) prints the page to it in the background, without
 //!   a window; a note says when it is done.
 
+use crate::lang::{tr, trf};
 use std::{
     fmt::Write as _,
     path::{Path, PathBuf},
@@ -311,11 +312,11 @@ pub(crate) fn edge_said(folder: &Path) -> String {
 #[cfg(windows)]
 fn edge_print_to_pdf(page: &Path, target: &Path) -> Result<(), String> {
     if edge_path().is_none() {
-        return Err(
+        return Err(tr(
             "Save as PDF needs Microsoft Edge, which wasn't found. Use Print… and \
-                    choose “Save as PDF” instead."
-                .to_owned(),
-        );
+                    choose “Save as PDF” instead.",
+        )
+        .to_owned());
     }
     let folder = work_folder();
     let output = folder.join("export.pdf");
@@ -331,19 +332,19 @@ fn edge_print_to_pdf(page: &Path, target: &Path) -> Result<(), String> {
     ];
     run_edge(&args, &file_url_of(page), &folder)?;
     if wait_for_file(std::slice::from_ref(&output)).is_none() {
-        return Err(format!(
+        return Err(trf(
             "Microsoft Edge didn't make the PDF (it said: {}).",
-            edge_said(&folder)
+            &[&edge_said(&folder)],
         ));
     }
-    std::fs::copy(&output, target).map_err(|err| format!("Couldn't save the PDF: {err}"))?;
+    std::fs::copy(&output, target).map_err(|err| trf("Couldn't save the PDF: {}", &[&err]))?;
     let _ = std::fs::remove_file(&output);
     Ok(())
 }
 
 #[cfg(not(windows))]
 fn edge_print_to_pdf(_page: &Path, _target: &Path) -> Result<(), String> {
-    Err("Save as PDF works on Windows only.".to_owned())
+    Err(tr("Save as PDF works on Windows only.").to_owned())
 }
 
 impl RustdownApp {
@@ -374,15 +375,15 @@ impl RustdownApp {
             }
         });
         match opened {
-            Ok(()) => self.notify(ctx, "Opening the print dialog in your browser…"),
-            Err(err) => self.tab_mut().error = Some(format!("Couldn't print: {err}")),
+            Ok(()) => self.notify(ctx, tr("Opening the print dialog in your browser…")),
+            Err(err) => self.tab_mut().error = Some(trf("Couldn't print: {}", &[&err])),
         }
     }
 
     /// File → Save as PDF….
     pub(crate) fn export_pdf(&mut self, ctx: &egui::Context) {
         if self.pdf_export.is_some() {
-            self.notify(ctx, "A PDF is still being made.");
+            self.notify(ctx, tr("A PDF is still being made."));
             return;
         }
         let (page, stem) = self.page_of_active_tab(false);
@@ -398,7 +399,7 @@ impl RustdownApp {
         let page_path = match write_page(&page, &format!("{stem}.html")) {
             Ok(path) => path,
             Err(err) => {
-                self.tab_mut().error = Some(format!("Couldn't make the PDF: {err}"));
+                self.tab_mut().error = Some(trf("Couldn't make the PDF: {}", &[&err]));
                 return;
             }
         };
@@ -410,7 +411,7 @@ impl RustdownApp {
             repaint.request_repaint();
         });
         self.pdf_export = Some(rx);
-        self.notify(ctx, "Making the PDF…");
+        self.notify(ctx, tr("Making the PDF…"));
     }
 
     /// Say when a PDF being made is done (each frame).
@@ -424,7 +425,7 @@ impl RustdownApp {
                 let name = path
                     .file_name()
                     .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-                self.notify(ctx, &format!("Saved {name}."));
+                self.notify(ctx, &trf("Saved {}.", &[&name]));
             }
             Err(err) => self.tab_mut().error = Some(err),
         }

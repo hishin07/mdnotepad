@@ -240,7 +240,7 @@ fn caption_button(
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, fill);
     paint_caption_glyph(painter, rect.center(), button, maximized, glyph);
-    response.on_hover_text(button.tooltip(maximized))
+    response.on_hover_text(crate::lang::tr(button.tooltip(maximized)))
 }
 
 /// Windows 11 caption glyphs from the icon font; without it, the same 10 px

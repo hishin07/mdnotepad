@@ -1,3 +1,4 @@
+use crate::lang::trf;
 use std::path::{Path, PathBuf};
 
 use eframe::egui;
@@ -207,7 +208,7 @@ impl RustdownApp {
             Err(err) => {
                 self.tab_mut()
                     .error
-                    .get_or_insert_with(|| format!("Open failed: {err}"));
+                    .get_or_insert_with(|| trf("Open failed: {}", &[&err]));
             }
         }
     }

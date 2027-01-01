@@ -6,6 +6,7 @@
 //! targets (the Linux dev/test host) the commands are disabled and single
 //! instance is off.
 
+use crate::lang::{tr, trf};
 use std::io::Write as _;
 
 use eframe::egui::{self, KeyboardShortcut};
@@ -130,16 +131,17 @@ fn association_notice(settings_opened: bool) -> String {
     use std::fmt::Write as _;
     let defaults = win_file_assoc::defaults();
     if !defaults.is_empty() && defaults.iter().all(|entry| entry.ours) {
-        return format!("{APP_NAME} is the default app for .md, .markdown and .txt files.");
+        return tr("MdNotePad is the default app for .md, .markdown and .txt files.").to_owned();
     }
     let how = if settings_opened {
         CONFIRM_IN_SETTINGS
     } else {
         OPEN_SETTINGS
     };
-    let mut text = format!("{REGISTERED}\n\n{how}");
+    let mut text = format!("{}\n\n{}", tr(REGISTERED), tr(how));
     if !defaults.is_empty() {
-        text.push_str("\n\nDefault app now:");
+        text.push_str("\n\n");
+        text.push_str(tr("Default app now:"));
         for entry in &defaults {
             let app = if entry.ours {
                 APP_NAME
@@ -331,14 +333,15 @@ impl RustdownApp {
                         self.windows.association_notice = Some(settings_opened);
                         association_notice(settings_opened)
                     }
-                    Err(err) => {
-                        format!("Could not register {APP_NAME} for .md and .txt files.\n\n{err}")
-                    }
+                    Err(err) => trf(
+                        "Could not register MdNotePad for .md and .txt files.\n\n{}",
+                        &[&err],
+                    ),
                 }
             }
             WindowsCommand::UnregisterFileTypes => match win_file_assoc::unregister(false) {
-                Ok(()) => UNREGISTERED.to_owned(),
-                Err(err) => format!("Could not remove the .md file association.\n\n{err}"),
+                Ok(()) => tr(UNREGISTERED).to_owned(),
+                Err(err) => trf("Could not remove the .md file association.\n\n{}", &[&err]),
             },
         };
         self.windows.notice = Some(notice);

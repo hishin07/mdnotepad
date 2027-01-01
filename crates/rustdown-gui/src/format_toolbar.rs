@@ -4,6 +4,7 @@
 //! [`RustdownApp::execute_format`], which applies an [`md_commands`]
 //! transform to the active editor.
 
+use crate::lang::tr;
 use std::sync::Arc;
 
 use eframe::egui::{
@@ -280,9 +281,9 @@ impl RustdownApp {
 
 /// `"Bold (Ctrl+B)"`.
 fn label_with_shortcut(ctx: &egui::Context, cmd: MdCommand) -> String {
-    let label = command_label(cmd);
+    let label = tr(command_label(cmd));
     match AppCommand::Format(cmd).shortcut() {
-        Some(shortcut) => format!("{label} ({})", ctx.format_shortcut(&shortcut)),
+        Some(shortcut) => format!("{label} ({})", crate::lang::keys(ctx, &shortcut)),
         None => label.to_owned(),
     }
 }
@@ -348,8 +349,8 @@ fn heading_dropdown(ui: &mut egui::Ui, level: Option<u8>, clicked: &mut Option<M
         "Heading",
         label,
     )
-    .on_hover_text("Style")
-    .on_disabled_hover_text(PREVIEW_HINT);
+    .on_hover_text(tr("Style"))
+    .on_disabled_hover_text(tr(PREVIEW_HINT));
     menu::popup_menu(&response).show(|ui| {
         menu::slide_in(ui);
         for cmd in HEADING_COMMANDS {
@@ -431,13 +432,13 @@ fn icon_dropdown(
         icon(painter, icon_rect, color);
     };
     let response = dropdown_button(ui, id, ICON_DROPDOWN_WIDTH, label, face)
-        .on_hover_text(label)
-        .on_disabled_hover_text(format!("{label}. {PREVIEW_HINT}"));
+        .on_hover_text(tr(label))
+        .on_disabled_hover_text(format!("{}. {}", tr(label), tr(PREVIEW_HINT)));
     menu::popup_menu(&response).show(|ui| {
         menu::slide_in(ui);
         for &cmd in items {
             let shortcut = Trailing::shortcut_of(ui.ctx(), &AppCommand::Format(cmd));
-            let row = menu_row(ui, command_label(cmd), Mark::None, &shortcut, true);
+            let row = menu_row(ui, tr(command_label(cmd)), Mark::None, &shortcut, true);
             let color = ui.style().interact(&row).text_color();
             paint_icon(ui.painter(), lead_icon_rect(&row), cmd, color);
             if row.clicked() {
@@ -480,7 +481,7 @@ fn tool_button(ui: &mut egui::Ui, cmd: MdCommand) -> egui::Response {
             ui.label(label_with_shortcut(ui.ctx(), cmd));
         })
         .on_disabled_hover_ui(|ui| {
-            ui.label(format!("{}. {PREVIEW_HINT}", command_label(cmd)));
+            ui.label(format!("{}. {}", tr(command_label(cmd)), tr(PREVIEW_HINT)));
         })
 }
 
@@ -518,10 +519,10 @@ fn add_lines_button(ui: &mut egui::Ui) -> egui::Response {
     let hint = match AppCommand::AddLines.shortcut() {
         Some(shortcut) => format!(
             "{} ({})",
-            crate::add_lines::LABEL,
-            ui.ctx().format_shortcut(&shortcut)
+            tr(crate::add_lines::LABEL),
+            crate::lang::keys(ui.ctx(), &shortcut)
         ),
-        None => crate::add_lines::LABEL.to_owned(),
+        None => tr(crate::add_lines::LABEL).to_owned(),
     };
     response.on_hover_text(hint)
 }

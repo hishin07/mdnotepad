@@ -3,6 +3,7 @@
 //! the editor reads them, keeps the caret out of the marks, and the link
 //! dialog that stands in for typing `[text](address)`.
 
+use crate::lang::tr;
 use std::{ops::Range, sync::Arc};
 
 use eframe::egui::{
@@ -444,7 +445,10 @@ impl RustdownApp {
             }
         } else {
             let Some(range) = view.link_range(&select) else {
-                self.notify(ctx, "Select text on one line, outside code, to link it.");
+                self.notify(
+                    ctx,
+                    tr("Select text on one line, outside code, to link it."),
+                );
                 return;
             };
             let label = view.visible(range.clone());
@@ -502,12 +506,12 @@ impl RustdownApp {
             title,
             |ui| {
                 let mut enter = false;
-                ui.label("Text:");
+                ui.label(tr("Text:"));
                 let label = egui::TextEdit::singleline(&mut dialog.label)
                     .id(egui::Id::new("link_label_input"))
                     .desired_width(f32::INFINITY);
                 enter |= ui.add(label).lost_focus();
-                ui.label("Address:");
+                ui.label(tr("Address:"));
                 let address = egui::TextEdit::singleline(&mut dialog.address)
                     .id(egui::Id::new(ADDRESS_ID))
                     .hint_text("https://…")
@@ -518,11 +522,11 @@ impl RustdownApp {
                 }
                 enter |= address.lost_focus();
                 if !sections.is_empty() {
-                    ui.label("Or a section of this document:");
+                    ui.label(tr("Or a section of this document:"));
                     let chosen = sections
                         .iter()
                         .find(|(_, name, _)| dialog.address.strip_prefix('#') == Some(name))
-                        .map_or("Choose…", |(title, _, _)| title.as_str());
+                        .map_or(tr("Choose…"), |(title, _, _)| title.as_str());
                     egui::ComboBox::from_id_salt("link_section")
                         .width(ui.available_width())
                         .selected_text(chosen)

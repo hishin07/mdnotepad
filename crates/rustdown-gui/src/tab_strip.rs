@@ -10,6 +10,7 @@
 //! into `×` on hover; a clean tab shows `×` while active or hovered.  Long
 //! titles end in `…`.
 
+use crate::lang::tr;
 use std::sync::Arc;
 
 use eframe::egui::{
@@ -206,7 +207,7 @@ fn tab_button(
     // Created after the tab, so it wins clicks on the overlap.
     let close = ui
         .interact(close_rect, response.id.with("close"), Sense::click())
-        .on_hover_text("Close tab");
+        .on_hover_text(tr("Close tab"));
     let response = response.on_hover_text(tab.doc.path_label());
 
     if scroll_into_view {
@@ -470,7 +471,7 @@ fn new_tab_button(ui: &mut egui::Ui, cmds: &mut Vec<AppCommand>) {
             title_bar::paint_plus(painter, face.center(), 5.0, color);
         }
     }
-    if response.on_hover_text("New tab (Ctrl+T)").clicked() {
+    if response.on_hover_text(tr("New tab (Ctrl+T)")).clicked() {
         cmds.push(AppCommand::NewTab);
     }
 }

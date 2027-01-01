@@ -13,6 +13,7 @@
 //! * **Toggles**: a command is removed when every touched line (or selected
 //!   span) already has it, and applied otherwise.
 
+use crate::lang::tr;
 use std::ops::Range;
 
 use crate::line_ending::{EndOfLine, inside_crlf};
@@ -104,11 +105,11 @@ pub fn apply(cmd: MdCommand, text: &str, selection: Range<usize>, eol: EndOfLine
             }
         }
         MdCommand::Table => {
-            let (splice, block_start) = insert_block(text, &sel, &TABLE_TEMPLATE, eol);
+            let (splice, block_start) = insert_block(text, &sel, &TABLE_TEMPLATE.map(tr), eol);
             let cell = block_start + "| ".len();
             Change {
                 splices: vec![splice],
-                selection: cell..cell + "Column 1".len(),
+                selection: cell..cell + tr("Column 1").len(),
             }
         }
     };

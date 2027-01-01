@@ -11,6 +11,7 @@
 //!   the caret (undoable like typing): relative when the image is in the
 //!   document's folder or below, else a `file:///` URL.
 
+use crate::lang::{tr, trf};
 use std::{path::Path, sync::Arc};
 
 use eframe::egui;
@@ -162,8 +163,8 @@ impl RustdownApp {
         let html = crate::md::clipboard_html(&crate::md::to_html(markdown));
         #[cfg(windows)]
         match crate::win_ffi::set_clipboard_html_and_text(&html, markdown) {
-            Ok(()) => self.notify(ctx, "Copied as formatted text."),
-            Err(err) => self.tab_mut().error = Some(format!("Couldn't copy: {err}")),
+            Ok(()) => self.notify(ctx, tr("Copied as formatted text.")),
+            Err(err) => self.tab_mut().error = Some(trf("Couldn't copy: {}", &[&err])),
         }
         #[cfg(not(windows))]
         {
@@ -183,7 +184,7 @@ impl RustdownApp {
         {
             let Some(image) = crate::win_ffi::clipboard_image() else {
                 if asked {
-                    self.notify(ctx, "There is no image on the clipboard.");
+                    self.notify(ctx, tr("There is no image on the clipboard."));
                 }
                 return;
             };
@@ -195,7 +196,7 @@ impl RustdownApp {
             let Some(png) = png else {
                 self.notify(
                     ctx,
-                    "The image on the clipboard is in a format MdNotePad can't read.",
+                    tr("The image on the clipboard is in a format MdNotePad can't read."),
                 );
                 return;
             };
@@ -228,7 +229,7 @@ impl RustdownApp {
             "paste_image",
             "Image pasted",
             |ui| {
-                ui.label("Save the image to insert a link to it in the document.");
+                ui.label(tr("Save the image to insert a link to it in the document."));
                 ui.add(
                     egui::Image::from_bytes(uri.clone(), png.clone())
                         .max_size(egui::vec2(408.0, 240.0))
@@ -274,7 +275,7 @@ impl RustdownApp {
         );
         let name = suggested_name(folder.as_deref(), doc.as_deref(), &stamp);
         let mut dialog = rfd::FileDialog::new()
-            .add_filter("PNG image", &["png"])
+            .add_filter(tr("PNG image"), &["png"])
             .set_file_name(name);
         if let Some(folder) = &folder {
             dialog = dialog.set_directory(folder);
@@ -286,7 +287,7 @@ impl RustdownApp {
             path.set_extension("png");
         }
         if let Err(err) = std::fs::write(&path, png) {
-            self.tab_mut().error = Some(format!("Couldn't save the image: {err}"));
+            self.tab_mut().error = Some(trf("Couldn't save the image: {}", &[&err]));
             return;
         }
         let reference = image_reference(doc.as_deref(), &path);
@@ -294,7 +295,7 @@ impl RustdownApp {
         let name = path
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        self.notify(ctx, &format!("Image saved as {name}."));
+        self.notify(ctx, &trf("Image saved as {}.", &[&name]));
     }
 
     /// Ctrl+V with an image (and no text) on the clipboard: egui then sees

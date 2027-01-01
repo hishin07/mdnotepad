@@ -1,3 +1,4 @@
+use crate::lang::tr;
 use std::{
     borrow::Cow,
     cell::Cell,
@@ -72,14 +73,18 @@ impl Document {
         self.path
             .as_ref()
             .and_then(|path| path.file_name())
-            .map_or_else(|| Cow::Borrowed("Untitled"), |name| name.to_string_lossy())
+            .map_or_else(
+                || Cow::Borrowed(tr("Untitled")),
+                |name| name.to_string_lossy(),
+            )
     }
 
     #[must_use]
     pub fn path_label(&self) -> Cow<'_, str> {
-        self.path
-            .as_ref()
-            .map_or_else(|| Cow::Borrowed("Unsaved"), |path| path.to_string_lossy())
+        self.path.as_ref().map_or_else(
+            || Cow::Borrowed(tr("Unsaved")),
+            |path| path.to_string_lossy(),
+        )
     }
 
     /// Mark the document as having been edited — sets dirty flags and

@@ -5,6 +5,7 @@
 //! auto-save timer and the document's error banner.  App-wide settings (mode,
 //! zoom, preference toggles, the find bar) stay on `RustdownApp`.
 
+use crate::lang::trf;
 use std::{
     borrow::Cow,
     io,
@@ -342,7 +343,7 @@ impl Tab {
                 Err(err) if err.kind() == io::ErrorKind::NotFound => {}
                 Err(err) => {
                     self.error
-                        .get_or_insert_with(|| format!("Pre-save reload failed: {err}"));
+                        .get_or_insert_with(|| trf("Pre-save reload failed: {}", &[&err]));
                 }
             }
         }
@@ -366,7 +367,7 @@ impl Tab {
                 true
             }
             Err(err) => {
-                self.error = Some(format!("Save failed: {err}"));
+                self.error = Some(trf("Save failed: {}", &[&err]));
                 false
             }
         }

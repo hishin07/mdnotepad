@@ -1,3 +1,4 @@
+use crate::lang::tr;
 use std::sync::Arc;
 
 use eframe::egui;
@@ -209,20 +210,20 @@ impl NavState {
 
     fn panel_contents(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.strong("Outline");
+            ui.strong(tr("Outline"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 use crate::explorer_ui::{Icon, icon_button};
                 ui.spacing_mut().item_spacing.x = 2.0;
-                if icon_button(ui, Icon::Close, "Hide the outline").clicked() {
+                if icon_button(ui, Icon::Close, tr("Hide the outline")).clicked() {
                     self.hide_requested = true;
                 }
-                if icon_button(ui, Icon::CollapseAll, "Collapse all").clicked() {
+                if icon_button(ui, Icon::CollapseAll, tr("Collapse all")).clicked() {
                     self.set_all_expanded(false);
                 }
-                if icon_button(ui, Icon::ExpandAll, "Expand all").clicked() {
+                if icon_button(ui, Icon::ExpandAll, tr("Expand all")).clicked() {
                     self.set_all_expanded(true);
                 }
-                if icon_button(ui, Icon::Top, "Back to the top").clicked() {
+                if icon_button(ui, Icon::Top, tr("Back to the top")).clicked() {
                     self.clicked_index = None;
                     self.pending_scroll = Some(NavScrollTarget::Top);
                 }
@@ -269,7 +270,7 @@ impl NavState {
             .auto_shrink([false; 2])
             .show(ui, |ui| {
                 if self.cached_visible.is_empty() {
-                    ui.weak("No headings found.");
+                    ui.weak(tr("No headings found."));
                     return;
                 }
                 let result = render_entries(
@@ -305,7 +306,7 @@ impl NavState {
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(self.max_depth > 1, egui::Button::new("−").small())
-                .on_hover_text("Show fewer heading levels")
+                .on_hover_text(tr("Show fewer heading levels"))
                 .clicked()
             {
                 self.decrease_depth();
@@ -316,7 +317,7 @@ impl NavState {
             ui.label(DEPTH_LABELS[(self.max_depth as usize).min(6)]);
             if ui
                 .add_enabled(self.max_depth < 6, egui::Button::new("+").small())
-                .on_hover_text("Show more heading levels")
+                .on_hover_text(tr("Show more heading levels"))
                 .clicked()
             {
                 self.increase_depth();

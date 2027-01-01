@@ -3,6 +3,7 @@
 //! buttons side by side, the main one in the accent colour.  The window
 //! behind is dimmed and does not react until the dialog is answered.
 
+use crate::lang::tr;
 use eframe::egui::{self, Color32, CornerRadius};
 
 /// Width of a dialog.
@@ -90,7 +91,7 @@ pub(crate) fn show_wide(
                         let title_width = content_width - close;
                         ui.allocate_ui(egui::vec2(title_width, 0.0), |ui| {
                             ui.set_width(title_width);
-                            ui.add(egui::Label::new(title_text(ui, title)).wrap());
+                            ui.add(egui::Label::new(title_text(ui, tr(title))).wrap());
                         });
                         if escape.is_some() && close_button(ui).clicked() {
                             dismissed = true;
@@ -118,7 +119,7 @@ pub(crate) fn show_wide(
                     if buttons.len() > MAX_BUTTONS_IN_A_ROW {
                         ui.spacing_mut().item_spacing.y = BUTTON_GAP;
                         for (index, &(label, role)) in buttons.iter().enumerate() {
-                            if button(ui, label, role, content_width).clicked() {
+                            if button(ui, tr(label), role, content_width).clicked() {
                                 chosen = Some(index);
                             }
                         }
@@ -129,7 +130,7 @@ pub(crate) fn show_wide(
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = BUTTON_GAP;
                         for (index, &(label, role)) in buttons.iter().enumerate() {
-                            if button(ui, label, role, width).clicked() {
+                            if button(ui, tr(label), role, width).clicked() {
                                 chosen = Some(index);
                             }
                         }
@@ -143,7 +144,7 @@ pub(crate) fn show_wide(
 fn close_button(ui: &mut egui::Ui) -> egui::Response {
     let size = egui::vec2(CLOSE_SIZE, CLOSE_SIZE);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-    let response = response.on_hover_text("Close (Esc)");
+    let response = response.on_hover_text(tr("Close (Esc)"));
     let visuals = ui.visuals();
     if response.hovered() {
         ui.painter()

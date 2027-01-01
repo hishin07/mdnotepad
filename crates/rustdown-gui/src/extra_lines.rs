@@ -3,6 +3,7 @@
 //! They are part of the file, so they are only taken out when asked to; a
 //! note says so when such a file is opened.
 
+use crate::lang::tr;
 use std::sync::Arc;
 
 use eframe::egui;
@@ -90,7 +91,7 @@ impl RustdownApp {
         let analysis = self.tab_mut().doc.formatted_analysis();
         let (new, caret) = squeezed(&text, caret, markdown.then_some(analysis));
         if new == *text {
-            self.notify(ctx, "There are no extra empty lines.");
+            self.notify(ctx, tr("There are no extra empty lines."));
             return;
         }
         self.replace_text_undoable(ctx, 0..text.len(), &new, caret..caret);
@@ -111,7 +112,7 @@ impl RustdownApp {
         if has_extra(&text, Some(self.tab_mut().doc.formatted_analysis())) {
             self.notify(
                 ctx,
-                &format!("This file has many empty lines. Edit > {LABEL} tidies it."),
+                tr("This file has many empty lines. Edit > Remove extra empty lines tidies it."),
             );
         }
     }

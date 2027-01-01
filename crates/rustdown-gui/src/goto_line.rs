@@ -1,5 +1,6 @@
 //! Edit → Go to… (Ctrl+G): Notepad's "Go To Line" modal.
 
+use crate::lang::tr;
 use eframe::egui::{
     self,
     text::{CCursor, CCursorRange},
@@ -74,7 +75,7 @@ impl RustdownApp {
             "goto_line",
             "Go to line",
             |ui| {
-                ui.label("Line number:");
+                ui.label(tr("Line number:"));
                 let input_id = egui::Id::new(INPUT_ID);
                 if dialog.focus_input {
                     // Select the prefilled number so typing replaces it.
@@ -100,7 +101,7 @@ impl RustdownApp {
                     submit = true;
                 }
                 if let Some(error) = dialog.error {
-                    ui.colored_label(ui.visuals().error_fg_color, error.message());
+                    ui.colored_label(ui.visuals().error_fg_color, tr(error.message()));
                 }
             },
             &[

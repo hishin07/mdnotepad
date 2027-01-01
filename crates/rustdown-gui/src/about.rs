@@ -2,6 +2,7 @@
 //! upstream credit, and the license and third-party notices (embedded, in
 //! a scrollable window).
 
+use crate::lang::{tr, trf};
 use eframe::egui;
 
 use crate::{
@@ -64,23 +65,23 @@ impl RustdownApp {
                         .size(16.0)
                         .strong(),
                 );
-                ui.label(format!("Version {}", app_identity::VERSION));
-                ui.label(app_identity::DESCRIPTION);
+                ui.label(trf("Version {}", &[&app_identity::VERSION]));
+                ui.label(tr(app_identity::DESCRIPTION));
                 ui.add_space(4.0);
                 ui.label(app_identity::COPYRIGHT);
                 ui.label(app_identity::BASED_ON);
                 ui.horizontal(|ui| {
                     for text in LegalText::ALL {
-                        if ui.button(text.title()).clicked() {
+                        if ui.button(tr(text.title())).clicked() {
                             clicked = Some(text);
                         }
                     }
                 });
                 ui.add_space(8.0);
                 ui.separator();
-                ui.label("Settings are saved in:");
+                ui.label(tr("Settings are saved in:"));
                 let shown = settings.as_deref().map_or_else(
-                    || "(no settings folder)".to_owned(),
+                    || tr("(no settings folder)").to_owned(),
                     |path| path.display().to_string(),
                 );
                 ui.label(egui::RichText::new(shown).monospace().small());
@@ -88,13 +89,13 @@ impl RustdownApp {
                     if ui
                         .add_enabled(
                             settings.is_some(),
-                            egui::Button::new("Show in File Explorer"),
+                            egui::Button::new(tr("Show in File Explorer")),
                         )
                         .clicked()
                     {
                         show_settings = true;
                     }
-                    if ui.button("Reset settings…").clicked() {
+                    if ui.button(tr("Reset settings…")).clicked() {
                         reset = true;
                     }
                 });
@@ -151,7 +152,7 @@ impl RustdownApp {
             return;
         };
         if let Err(err) = crate::explorer_fs::reveal_in_file_explorer(&path) {
-            self.tab_mut().error = Some(format!("Couldn't open File Explorer: {err}"));
+            self.tab_mut().error = Some(trf("Couldn't open File Explorer: {}", &[&err]));
         }
     }
 
@@ -165,10 +166,10 @@ impl RustdownApp {
             "reset_settings",
             "Reset settings?",
             |ui| {
-                ui.label(
+                ui.label(tr(
                     "Theme, zoom, panels and the other settings go back to their \
                      defaults. Your files and open tabs are not changed.",
-                );
+                ));
             },
             &[
                 ("Reset", crate::dialog::Role::Primary),

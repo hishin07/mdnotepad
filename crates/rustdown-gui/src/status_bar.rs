@@ -4,6 +4,7 @@
 //! Disk / error notices for the active tab show in the middle; they stay
 //! visible (in a slim bar) even when View → Status bar is off.
 
+use crate::lang::{tr, trf};
 use eframe::egui;
 
 use crate::{
@@ -103,17 +104,17 @@ impl RustdownApp {
                     if let Some(info) = info {
                         if let Some((line, col)) = info.line_col {
                             let position = if info.selected > 0 {
-                                format!("Ln {line}, Col {col}, {} selected", info.selected)
+                                trf("Ln {}, Col {}, {} selected", &[&line, &col, &info.selected])
                             } else {
-                                format!("Ln {line}, Col {col}")
+                                trf("Ln {}, Col {}", &[&line, &col])
                             };
                             ui.label(position);
                             ui.separator();
                         }
-                        ui.label(format!("{} characters", info.chars))
-                            .on_hover_text(format!(
+                        ui.label(trf("{} characters", &[&info.chars]))
+                            .on_hover_text(trf(
                                 "{} words · {} lines",
-                                stats.words, stats.lines
+                                &[&stats.words, &stats.lines],
                             ));
                     }
 
@@ -121,16 +122,17 @@ impl RustdownApp {
                         if let Some(info) = info {
                             ui.label("UTF-8");
                             ui.separator();
-                            ui.label(info.line_ending.label());
+                            ui.label(tr(info.line_ending.label()));
                             ui.separator();
-                            ui.label(format!("{:.0}%", zoom * 100.0))
-                                .on_hover_text("Zoom (Ctrl+Plus / Ctrl+Minus, Ctrl+0 to reset)");
+                            ui.label(format!("{:.0}%", zoom * 100.0)).on_hover_text(tr(
+                                "Zoom (Ctrl+Plus / Ctrl+Minus, Ctrl+0 to reset)",
+                            ));
                             ui.separator();
                             // Right to left: shows as Edit · Raw · Split · Preview.
                             for candidate in Mode::ALL.into_iter().rev() {
                                 if ui
-                                    .selectable_label(mode == candidate, candidate.short_label())
-                                    .on_hover_text(candidate.tooltip())
+                                    .selectable_label(mode == candidate, tr(candidate.menu_label()))
+                                    .on_hover_text(tr(candidate.tooltip()))
                                     .clicked()
                                 {
                                     cmds.push(AppCommand::SetMode(candidate));
@@ -138,7 +140,7 @@ impl RustdownApp {
                             }
                             ui.separator();
                             if let Some(hover) = &large_file_hint {
-                                ui.weak(LARGE_FILE_LABEL).on_hover_text(hover);
+                                ui.weak(tr(LARGE_FILE_LABEL)).on_hover_text(hover);
                                 ui.separator();
                             }
                         }
@@ -160,9 +162,9 @@ impl RustdownApp {
     /// formatted view; `None` otherwise.
     pub(crate) fn large_file_hint(&self) -> Option<String> {
         (self.mode == Mode::Edit && self.formatted_view_too_large()).then(|| {
-            format!(
+            trf(
                 "Files over {} show as raw text in Edit: the formatted view would slow typing down",
-                live_format::MAX_FORMATTED_LABEL
+                &[&live_format::MAX_FORMATTED_LABEL],
             )
         })
     }
@@ -170,7 +172,7 @@ impl RustdownApp {
     /// The active tab's error notice (right-to-left layout).
     fn status_notices(&self, ui: &mut egui::Ui, clear_error: &mut bool) {
         if let Some(error) = self.tab().error.as_deref() {
-            if ui.small_button("×").on_hover_text("Dismiss").clicked() {
+            if ui.small_button("×").on_hover_text(tr("Dismiss")).clicked() {
                 *clear_error = true;
             }
             ui.add(

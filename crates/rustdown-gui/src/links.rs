@@ -2,6 +2,7 @@
 //! A link goes to a web page (in the browser), to a section of the document
 //! (`#title`), or to another text file next to it.
 
+use crate::lang::{tr, trf};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -228,7 +229,7 @@ impl RustdownApp {
             .gap(12.0)
             .show(|ui| {
                 ui.label(&address);
-                ui.weak("Ctrl+click to open");
+                ui.weak(tr("Ctrl+click to open"));
             });
         }
     }
@@ -240,7 +241,7 @@ impl RustdownApp {
             Some(Target::Section(name)) => self.go_to_section(ctx, &name),
             Some(Target::File(file, section)) => {
                 let Some(path) = self.linked_file(&file) else {
-                    self.notify(ctx, &format!("Not a text file that is there: {file}"));
+                    self.notify(ctx, &trf("Not a text file that is there: {}", &[&file]));
                     return;
                 };
                 self.open_path(path);
@@ -248,7 +249,7 @@ impl RustdownApp {
                     self.go_to_section(ctx, &section);
                 }
             }
-            None => self.notify(ctx, &format!("This link cannot be opened: {address}")),
+            None => self.notify(ctx, &trf("This link cannot be opened: {}", &[&address])),
         }
     }
 
@@ -264,7 +265,7 @@ impl RustdownApp {
     fn go_to_section(&mut self, ctx: &egui::Context, name: &str) {
         let text = Arc::clone(&self.tab().doc.text);
         let Some(byte) = find_section(&text, name) else {
-            self.notify(ctx, &format!("No section “{name}” in this document."));
+            self.notify(ctx, &trf("No section “{}” in this document.", &[&name]));
             return;
         };
         let caret = byte_to_char(&text, byte);

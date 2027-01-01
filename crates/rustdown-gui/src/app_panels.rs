@@ -1,3 +1,4 @@
+use crate::lang::{tr, trf};
 use std::{cell::Cell, sync::Arc};
 
 use crate::md::{MarkdownStyle, MarkdownViewer};
@@ -120,10 +121,10 @@ impl RustdownApp {
         let mut find = None;
         egui::TopBottomPanel::bottom("search").show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Find:");
+                ui.label(tr("Find:"));
                 let query_response = ui.add(
                     egui::TextEdit::singleline(&mut self.search.query)
-                        .hint_text("Search")
+                        .hint_text(tr("Search"))
                         .desired_width(180.0)
                         .id(egui::Id::new(edit_ops::FIND_QUERY_ID)),
                 );
@@ -139,12 +140,19 @@ impl RustdownApp {
                 }
 
                 let matches = self.active_match_count();
-                let label = if matches == 1 { "match" } else { "matches" };
-                ui.label(format!("{matches} {label}"));
+                ui.label(if matches == 1 {
+                    tr("1 match").to_owned()
+                } else {
+                    trf("{} matches", &[&matches])
+                });
                 let can_find = self.mode.uses_editor() && matches > 0;
                 for (text, hover, cmd) in [
-                    ("↑", "Find previous (Shift+F3)", AppCommand::FindPrevious),
-                    ("↓", "Find next (F3)", AppCommand::FindNext),
+                    (
+                        "↑",
+                        tr("Find previous (Shift+F3)"),
+                        AppCommand::FindPrevious,
+                    ),
+                    ("↓", tr("Find next (F3)"), AppCommand::FindNext),
                 ] {
                     if ui
                         .add_enabled(can_find, egui::Button::new(text))
@@ -157,10 +165,10 @@ impl RustdownApp {
 
                 if self.search.replace_mode {
                     ui.separator();
-                    ui.label("Replace:");
+                    ui.label(tr("Replace:"));
                     let replace_response = ui.add(
                         egui::TextEdit::singleline(&mut self.search.replacement)
-                            .hint_text("Replace with")
+                            .hint_text(tr("Replace with"))
                             .desired_width(180.0),
                     );
                     if replace_response.changed() {
@@ -169,18 +177,18 @@ impl RustdownApp {
 
                     let replace_button = ui.add_enabled(
                         !self.search.query.is_empty(),
-                        egui::Button::new("Replace all"),
+                        egui::Button::new(tr("Replace all")),
                     );
                     if replace_button.clicked() {
                         run_replace_all = true;
                     }
 
                     if let Some(count) = self.search.last_replace_count {
-                        ui.label(format!("replaced {count}"));
+                        ui.label(trf("replaced {}", &[&count]));
                     }
                 }
 
-                if ui.button("Close").clicked() {
+                if ui.button(tr("Close")).clicked() {
                     self.close_search();
                 }
             });
@@ -746,9 +754,9 @@ impl RustdownApp {
             "close_prompt",
             crate::app_identity::APP_NAME,
             |ui| {
-                ui.label(format!("Do you want to save changes to {name}?"));
+                ui.label(trf("Do you want to save changes to {}?", &[&name]));
                 if remaining > 0 {
-                    ui.weak(format!("{remaining} more unsaved after this one."));
+                    ui.weak(trf("{} more unsaved after this one.", &[&remaining]));
                 }
             },
             &[
@@ -780,18 +788,18 @@ impl RustdownApp {
         if tab.disk.pending_change.is_none() {
             return;
         }
-        let title = format!("“{}” was changed by another program", tab.title());
+        let title = trf("“{}” was changed by another program", &[&tab.title()]);
         let answer = crate::dialog::show(
             ctx,
             "disk_change",
             &title,
             |ui| {
-                ui.label("You have unsaved edits in this file.");
-                ui.label(
+                ui.label(tr("You have unsaved edits in this file."));
+                ui.label(tr(
                     "Save as: save your text as a new file; this one stays as it is.\n\
                      Ignore: keep your text as it is; saving replaces the file.\n\
                      Reload: open the file's new version; your edits are lost.",
-                );
+                ));
             },
             &[
                 ("Save as…", Role::Primary),

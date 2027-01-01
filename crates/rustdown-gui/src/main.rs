@@ -47,6 +47,7 @@ mod goto_line;
 mod hidden_marks;
 mod hidden_marks_ui;
 mod icons;
+mod lang;
 mod line_ending;
 mod links;
 mod list_continue;
@@ -226,8 +227,8 @@ fn main() -> eframe::Result {
 fn markdown_file_dialog() -> rfd::FileDialog {
     rfd::FileDialog::new()
         .add_filter("Markdown", &["md", "markdown"])
-        .add_filter("Text", &["txt"])
-        .add_filter("All files", &["*"])
+        .add_filter(lang::tr("Text"), &["txt"])
+        .add_filter(lang::tr("All files"), &["*"])
 }
 
 /// Whether `path` is a plain text file (`.txt`): opened as plain text.
@@ -568,6 +569,16 @@ impl Mode {
             Self::Raw => "Raw",
             Self::SideBySide => "Split",
             Self::Preview => "Preview",
+        }
+    }
+
+    /// What the interface calls it ("Edit" is a menu in French).
+    #[must_use]
+    fn menu_label(self) -> &'static str {
+        if cfg!(test) || self != Self::Edit {
+            self.short_label()
+        } else {
+            "Formatted"
         }
     }
 

@@ -8,6 +8,7 @@
 //! checks the marks before and after the edited part move with the text;
 //! the ones in it go until the next check.
 
+use crate::lang::tr;
 use std::{
     collections::HashMap,
     ops::Range,
@@ -536,7 +537,7 @@ impl RustdownApp {
         if self.spell.enabled && self.spell.unavailable {
             self.notify(
                 ctx,
-                "Spell check isn't available: Windows has no spell checker for your language.",
+                tr("Spell check isn't available: Windows has no spell checker for your language."),
             );
         }
         self.save_preferences();
@@ -622,7 +623,7 @@ impl RustdownApp {
                     match &suggestions {
                         Some(list) if !list.is_empty() => {
                             for word in list {
-                                if menu::plain_row(ui, word, menu::Mark::None) {
+                                if menu::plain_row_as_is(ui, word, menu::Mark::None) {
                                     chosen = Some(SpellAction::Replace(word.clone()));
                                 }
                             }
