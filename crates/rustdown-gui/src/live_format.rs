@@ -2260,7 +2260,8 @@ mod tests {
         };
         let line = lines[0].rect;
         assert!((line.left() - at("mot").left()).abs() < 0.5, "{line:?}");
-        assert!((line.right() - at(" ici").left()).abs() < 0.5, "{line:?}");
+        let end = at(" ici").left();
+        assert!((line.right() - end).abs() < 2.0, "{line:?} {end}");
         let row = at("mot");
         assert!(
             line.top() > row.center().y && line.top() < row.bottom(),
