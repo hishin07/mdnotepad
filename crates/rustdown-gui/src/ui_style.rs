@@ -258,6 +258,34 @@ pub fn motion() -> bool {
     MOTION.load(Ordering::Relaxed)
 }
 
+/// Height of a line of body text per point of its size (Segoe UI).
+const BODY_LINE_PER_SIZE: f32 = 1.33;
+/// Lines per wheel notch for Windows' "one screen at a time" setting,
+/// which egui cannot express: about a screenful in the default window.
+const WHEEL_SCREEN_LINES: u32 = 30;
+
+/// Scroll `lines` lines of body text per mouse wheel notch (Windows'
+/// setting, `u32::MAX` for a screen) instead of egui's fixed 40 points.
+/// Ctrl+wheel keeps its zoom step.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn set_wheel_lines(ctx: &egui::Context, lines: u32) {
+    let lines = if lines == u32::MAX {
+        WHEEL_SCREEN_LINES
+    } else {
+        // 100 is the most Windows' settings offer.
+        lines.min(100)
+    };
+    let points = lines as f32 * TEXT_SIZE * BODY_LINE_PER_SIZE;
+    let defaults = egui::InputOptions::default();
+    ctx.options_mut(|options| {
+        options.input_options.line_scroll_speed = points;
+        if points > 0.0 {
+            options.input_options.scroll_zoom_speed =
+                defaults.scroll_zoom_speed * defaults.line_scroll_speed / points;
+        }
+    });
+}
+
 /// Load fonts and configure the font families.
 ///
 /// On Windows, Segoe UI and Consolas from `%WINDIR%\Fonts` are preferred
@@ -1126,6 +1154,63 @@ mod tests {
                 < f32::EPSILON,
             "scroll animation speed should be nudged up slightly"
         );
+    }
+
+    /// Points scrolled, and the zoom, after one wheel notch.
+    fn wheel_notch(lines: Option<u32>, modifiers: egui::Modifiers) -> (f32, f32) {
+        let ctx = egui::Context::default();
+        if let Some(lines) = lines {
+            set_wheel_lines(&ctx, lines);
+        }
+        let (mut scrolled, mut zoom) = (0.0, 1.0);
+        for frame in 0..60 {
+            let events = if frame == 0 {
+                vec![egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta: egui::vec2(0.0, -1.0),
+                    modifiers,
+                }]
+            } else {
+                Vec::new()
+            };
+            let input = egui::RawInput {
+                events,
+                modifiers,
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                ctx.input(|i| {
+                    scrolled -= i.smooth_scroll_delta.y;
+                    zoom *= i.zoom_delta();
+                });
+            });
+        }
+        (scrolled, zoom)
+    }
+
+    #[test]
+    fn wheel_follows_the_windows_lines_setting() {
+        let scrolled = |lines| wheel_notch(lines, egui::Modifiers::NONE).0;
+        let line = TEXT_SIZE * BODY_LINE_PER_SIZE;
+        assert!((scrolled(None) - 40.0).abs() < 0.1, "egui's own step");
+        for lines in [1_u32, 3, 10] {
+            let got = scrolled(Some(lines));
+            assert!((got - lines as f32 * line).abs() < 0.1, "{lines}: {got}");
+        }
+        assert!(scrolled(Some(0)).abs() < 0.1, "the wheel is off");
+        let screen = WHEEL_SCREEN_LINES as f32 * line;
+        assert!((scrolled(Some(u32::MAX)) - screen).abs() < 0.1, "a screen");
+    }
+
+    #[test]
+    fn wheel_lines_keep_the_ctrl_wheel_zoom_step() {
+        let zoom = |lines| wheel_notch(lines, egui::Modifiers::COMMAND).1;
+        let default = zoom(None);
+        assert!(default < 0.9, "{default}");
+        for lines in [1_u32, 3, 10] {
+            let got = zoom(Some(lines));
+            assert!((got - default).abs() < 0.01, "{lines}: {got} / {default}");
+        }
     }
 
     #[test]

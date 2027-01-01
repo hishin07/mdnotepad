@@ -273,13 +273,15 @@ pub(crate) const fn read_accent() -> Option<ui_style::Accent> {
 }
 
 /// Windows 11 look for the frameless main window (it has no OS title bar,
-/// see `title_bar.rs`): animations as Windows' setting says, rounded
+/// see `title_bar.rs`): animations and wheel speed as Windows' settings
+/// say, rounded
 /// corners, the DWM drop shadow, and the exe's icon for the taskbar and
 /// Alt+Tab (`main` keeps eframe from setting its own).  Called once from
 /// the eframe app creator; returns the window's `HWND` (0 if unknown).
 #[cfg(windows)]
 pub(crate) fn style_frameless_window(cc: &eframe::CreationContext<'_>) -> isize {
     ui_style::set_motion(crate::win_ffi::animation_effects_enabled());
+    ui_style::set_wheel_lines(&cc.egui_ctx, crate::win_ffi::wheel_scroll_lines());
     let hwnd = native_window_handle(cc);
     if hwnd != 0 {
         crate::win_ffi::round_window_corners(hwnd);

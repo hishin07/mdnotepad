@@ -50,8 +50,9 @@ use windows_sys::Win32::{
         WindowsAndMessaging::{
             AllowSetForegroundWindow, GetSystemMetrics, ICON_BIG, ICON_SMALL, IMAGE_ICON, IsIconic,
             LR_DEFAULTCOLOR, LoadImageW, MB_ICONERROR, MB_OK, MessageBoxW, SM_CXICON, SM_CXSMICON,
-            SM_CYICON, SM_CYSMICON, SPI_GETCLIENTAREAANIMATION, SW_RESTORE, SW_SHOWNORMAL,
-            SendMessageW, ShowWindowAsync, SystemParametersInfoW, WM_SETICON,
+            SM_CYICON, SM_CYSMICON, SPI_GETCLIENTAREAANIMATION, SPI_GETWHEELSCROLLLINES,
+            SW_RESTORE, SW_SHOWNORMAL, SendMessageW, ShowWindowAsync, SystemParametersInfoW,
+            WM_SETICON,
         },
     },
 };
@@ -324,6 +325,20 @@ pub(crate) fn animation_effects_enabled() -> bool {
         SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut enabled).cast(), 0)
     };
     ok == 0 || enabled != 0
+}
+
+/// Lines to scroll per mouse wheel notch, as set in Windows (Settings,
+/// Bluetooth & devices, Mouse); `u32::MAX` (`WHEEL_PAGESCROLL`) means one
+/// screen at a time.  Windows' default, 3, when Windows does not say.
+#[allow(unsafe_code)]
+pub(crate) fn wheel_scroll_lines() -> u32 {
+    let mut lines = 3_u32;
+    // SAFETY: for SPI_GETWHEELSCROLLLINES `pvparam` points to a `UINT` that
+    // receives the setting; `lines` is live and writable for the whole call.
+    // Nothing is written to the user profile (flags 0).
+    let ok =
+        unsafe { SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, (&raw mut lines).cast(), 0) };
+    if ok == 0 { 3 } else { lines }
 }
 
 /// Whether the point (`x`, `y`) is on one of the monitors.  Called before
