@@ -20,6 +20,7 @@ impl RustdownApp {
     pub(crate) fn from_launch_options(options: LaunchOptions) -> Self {
         let mut prefs = preferences::UserPreferences::load();
         let last_time = prefs.leave_removed_features();
+        crate::text_font::choose(&prefs.text_font);
         let mut app = Self::from_launch_options_and_preferences(options, &prefs);
         app.reopens_session = app.continue_session || last_time;
         if last_time {
@@ -74,6 +75,16 @@ impl RustdownApp {
         // Auto-show nav in preview modes if heading count exceeds threshold.
         app.maybe_auto_show_nav();
         app
+    }
+
+    /// The document's text in the font named `name`.
+    pub(crate) fn set_text_font(&mut self, ctx: &egui::Context, name: &str) {
+        crate::text_font::choose(name);
+        ui_style::apply_text_font(ctx);
+        for tab in &mut self.tabs {
+            tab.doc.editor_galley_cache = None;
+        }
+        ctx.request_repaint();
     }
 
     // ── Tabs ────────────────────────────────────────────────────────────
@@ -522,6 +533,7 @@ impl RustdownApp {
             auto_save: self.auto_save,
             theme: self.theme.as_str().to_owned(),
             word_wrap: self.word_wrap,
+            text_font: crate::text_font::chosen().to_owned(),
             new_windows: self.new_windows,
             continue_session: self.continue_session,
             defaults_version: preferences::DEFAULTS_VERSION,

@@ -128,6 +128,128 @@ fn word_at(text: &str, hidden: &[Range<usize>], at: usize) -> Range<usize> {
     start..end
 }
 
+/// Where Ctrl+Right (`forward`) or Ctrl+Left goes from byte `at`: to the
+/// start of the next or previous word, over `hidden` marks; the end of a
+/// line is a stop of its own.
+fn word_step(text: &str, hidden: &[Range<usize>], at: usize, forward: bool) -> usize {
+    // The visible char after (before) a byte, and the byte beyond it.
+    let next = |mut at: usize| {
+        loop {
+            let run = hidden.partition_point(|run| run.end <= at);
+            match hidden.get(run) {
+                Some(run) if run.start <= at => at = run.end,
+                _ => break,
+            }
+        }
+        let c = text[at..].chars().next()?;
+        Some((class(c), at + c.len_utf8()))
+    };
+    let previous = |mut at: usize| {
+        loop {
+            let run = hidden.partition_point(|run| run.end < at);
+            match hidden.get(run) {
+                Some(run) if run.start < at => at = run.start,
+                _ => break,
+            }
+        }
+        let c = text[..at].chars().next_back()?;
+        Some((class(c), at - c.len_utf8()))
+    };
+    let step: &dyn Fn(usize) -> Option<(Class, usize)> = if forward { &next } else { &previous };
+    let run_of = |mut at: usize, kind: Class| {
+        while let Some((_, to)) = step(at).filter(|&(found, _)| found == kind) {
+            at = to;
+        }
+        at
+    };
+    if forward {
+        match step(at) {
+            Some((Class::Break, to)) => {
+                let crlf = text[at..].starts_with("\r\n");
+                to + usize::from(crlf)
+            }
+            Some((kind, _)) => run_of(run_of(at, kind), Class::Blank),
+            None => at,
+        }
+    } else {
+        let at = run_of(at, Class::Blank);
+        match step(at) {
+            Some((Class::Break, to)) => to - usize::from(text[..to].ends_with('\r')),
+            Some((kind, _)) => run_of(at, kind),
+            None => at,
+        }
+    }
+}
+
+impl crate::RustdownApp {
+    /// Ctrl+Left / Right (with Shift: selecting) and Ctrl+Backspace /
+    /// Delete, before the editor reads them: egui's own search for the next
+    /// word goes through the whole document word by word, which takes
+    /// seconds in a long one.
+    pub(crate) fn word_keys(&mut self, ui: &egui::Ui) {
+        use egui::{Key, Modifiers};
+        const CTRL: Modifiers = Modifiers::COMMAND;
+        const CTRL_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
+        for (key, forward) in [
+            (Key::ArrowRight, true),
+            (Key::ArrowLeft, false),
+            (Key::Delete, true),
+            (Key::Backspace, false),
+        ] {
+            let moves = matches!(key, Key::ArrowRight | Key::ArrowLeft);
+            let pressed = ui.input_mut(|input| {
+                if moves && input.consume_key(CTRL_SHIFT, key) {
+                    Some(true)
+                } else {
+                    input.consume_key(CTRL, key).then_some(false)
+                }
+            });
+            let Some(select) = pressed else {
+                continue;
+            };
+            let id = self.tab().editor_id();
+            let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+            let range = state.cursor.char_range().unwrap_or_default();
+            let hide_marks = self.marks_hidden();
+            let text = std::sync::Arc::clone(&self.tab().doc.text);
+            let at = char_to_byte(&text, range.primary.index);
+            let other = char_to_byte(&text, range.secondary.index);
+            let to = if hide_marks {
+                let view = View::new(&text, self.tab_mut().doc.formatted_analysis());
+                let to = word_step(&text, view.hidden_runs(), at, forward);
+                let how = if forward {
+                    crate::hidden_marks::Move::StepForward
+                } else {
+                    crate::hidden_marks::Move::StepBack
+                };
+                if moves { view.moved(at, to, how) } else { to }
+            } else {
+                word_step(&text, &[], at, forward)
+            };
+            if moves {
+                let primary = CCursor::new(byte_to_char(&text, to));
+                state.cursor.set_char_range(Some(if select {
+                    CCursorRange {
+                        primary,
+                        secondary: range.secondary,
+                        h_pos: None,
+                    }
+                } else {
+                    CCursorRange::one(primary)
+                }));
+                state.store(ui.ctx(), id);
+            } else {
+                // A selection goes as it is; else up to the word's end.
+                let end = if at == other { to } else { other };
+                let gone = at.min(end)..at.max(end);
+                let start = gone.start;
+                self.replace_text_undoable(ui.ctx(), gone, "", start..start);
+            }
+            self.editor_ops.scroll_to_caret = true;
+        }
+    }
+}
+
 /// The text of the line holding byte `at`, without its marks and break.
 fn line_at(text: &str, view: Option<&View<'_>>, at: usize) -> Range<usize> {
     let start = text[..at].rfind('\n').map_or(0, |at| at + 1);
@@ -262,6 +384,41 @@ mod tests {
         assert_eq!(word(text, " et"), " ");
         assert_eq!(word("# a\n\nb", "\nb"), "");
         assert_eq!(word("", "x"), "");
+    }
+
+    #[test]
+    fn words_are_stepped_over_as_in_windows() {
+        let text = "un **mot** gras, fin\r\n- l'été";
+        let analysis = crate::live_format::analyze(text);
+        let hidden = analysis.hidden(text);
+        let mut at = 0;
+        let mut seen = Vec::new();
+        loop {
+            let to = word_step(text, &hidden, at, true);
+            if to == at {
+                break;
+            }
+            seen.push(to);
+            at = to;
+        }
+        let byte = |needle: &str| text.find(needle).unwrap_or_default();
+        assert_eq!(
+            seen,
+            [
+                byte("**mot"),
+                byte("gras"),
+                byte(", fin"),
+                byte("fin"),
+                byte("\r\n"),
+                byte("- l'"),
+                text.len()
+            ]
+        );
+        assert_eq!(word_step(text, &hidden, text.len(), false), byte("l'été"));
+        assert_eq!(word_step(text, &hidden, byte("gras"), false), byte("mot"));
+        assert_eq!(word_step(text, &hidden, byte("- l'"), false), byte("\r\n"));
+        assert_eq!(word_step("", &[], 0, true), 0);
+        assert_eq!(word_step("", &[], 0, false), 0);
     }
 
     #[test]

@@ -1171,6 +1171,7 @@ const fn is_revealed(reveal: Reveal, line: usize) -> bool {
 #[derive(Clone, Debug)]
 pub struct FormatStyle {
     body_size: f32,
+    regular: FontFamily,
     /// Bold font family, when the fonts have one (`ui_style::bold_family`).
     bold: Option<FontFamily>,
     /// The headings' family when the theme has its own (Paper's serif).
@@ -1197,6 +1198,28 @@ impl FormatStyle {
         heading_color_mode: bool,
         bold: Option<FontFamily>,
         heading: Option<FontFamily>,
+        row_height: impl FnMut(&FontId) -> f32,
+    ) -> Self {
+        let regular = FontFamily::Proportional;
+        Self::with_font(
+            style,
+            visuals,
+            heading_color_mode,
+            regular,
+            bold,
+            heading,
+            row_height,
+        )
+    }
+
+    /// [`Self::new`] with the text in the family `regular`.
+    pub fn with_font(
+        style: &egui::Style,
+        visuals: &egui::Visuals,
+        heading_color_mode: bool,
+        regular: FontFamily,
+        bold: Option<FontFamily>,
+        heading: Option<FontFamily>,
         mut row_height: impl FnMut(&FontId) -> f32,
     ) -> Self {
         let body_size = egui::TextStyle::Body.resolve(style).size;
@@ -1204,7 +1227,7 @@ impl FormatStyle {
         let heading_family = heading
             .clone()
             .or_else(|| bold.clone())
-            .unwrap_or(FontFamily::Proportional);
+            .unwrap_or_else(|| regular.clone());
         let headings = std::array::from_fn(|index| {
             let size = body_size * crate::md::HEADING_FONT_SCALES[index];
             let row = row_height(&FontId::new(size, heading_family.clone()));
@@ -1213,9 +1236,10 @@ impl FormatStyle {
                 HEADING_TOP_SPACING_EM.mul_add(size, row).round(),
             )
         });
-        let body_row = row_height(&FontId::proportional(body_size));
+        let body_row = row_height(&FontId::new(body_size, regular.clone()));
         Self {
             body_size,
+            regular,
             bold,
             heading,
             small_size,
@@ -1295,7 +1319,7 @@ impl FormatStyle {
             // Strong text, and headings (all bold).
             FontId::new(size, bold.clone())
         } else {
-            FontId::proportional(size)
+            FontId::new(size, self.regular.clone())
         };
         if flags & flag::LINK != 0 {
             color = self.link;
@@ -1339,7 +1363,10 @@ pub fn layout_job(
         job.sections.push(egui::text::LayoutSection {
             leading_space: 0.0,
             byte_range: 0..text.len(),
-            format: TextFormat::simple(FontId::proportional(style.body_size), style.text),
+            format: TextFormat::simple(
+                FontId::new(style.body_size, style.regular.clone()),
+                style.text,
+            ),
         });
         return job;
     }

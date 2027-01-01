@@ -563,6 +563,12 @@ impl RustdownApp {
             self.menu_item(ui, "Zoom out", AppCommand::ZoomOut);
             self.menu_item(ui, "Restore default zoom", AppCommand::ZoomReset);
         });
+        submenu(ui, "Font", |ui| {
+            for name in crate::text_font::installed(ui_style::system_fonts_dir().as_deref()) {
+                let mark = Mark::Radio(crate::text_font::chosen() == name);
+                self.menu_entry(ui, name, mark, true, AppCommand::SetTextFont(name));
+            }
+        });
         for (label, checked, cmd) in [
             (
                 "Status bar",

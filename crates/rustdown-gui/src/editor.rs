@@ -224,13 +224,26 @@ fn text_sizes_key(style: &egui::Style) -> [u32; 3] {
 
 /// The formatted view's style for the current fonts and theme.
 fn format_style(ui: &egui::Ui, heading_color_mode: bool) -> live_format::FormatStyle {
+    let row_height = |font: &egui::FontId| ui.fonts_mut(|fonts| fonts.row_height(font));
+    // View → Font: for the text, its bold and the headings.
+    if let Some([regular, bold]) = ui_style::document_families(ui) {
+        return live_format::FormatStyle::with_font(
+            ui.style(),
+            ui.visuals(),
+            heading_color_mode,
+            regular,
+            Some(bold),
+            None,
+            row_height,
+        );
+    }
     live_format::FormatStyle::new(
         ui.style(),
         ui.visuals(),
         heading_color_mode,
         ui_style::has_bold_family(ui).then(ui_style::bold_family),
         ui_style::has_heading_family(ui).then(ui_style::heading_family),
-        |font| ui.fonts_mut(|fonts| fonts.row_height(font)),
+        row_height,
     )
 }
 

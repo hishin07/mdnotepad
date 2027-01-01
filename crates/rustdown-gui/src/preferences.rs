@@ -39,6 +39,8 @@ pub struct UserPreferences {
     pub theme: String,
     /// View → Word wrap.
     pub word_wrap: bool,
+    /// View → Font: its name (empty: Segoe UI).
+    pub text_font: String,
     /// Settings → Open files in: a new window each, not a tab.
     pub new_windows: bool,
     /// Settings → When `MdNotePad` starts: continue the previous session.
@@ -92,6 +94,7 @@ impl Default for UserPreferences {
             auto_save: true,
             theme: crate::ui_style::ThemeChoice::default().as_str().to_owned(),
             word_wrap: true,
+            text_font: String::new(),
             new_windows: true,
             continue_session: false,
             defaults_version: DEFAULTS_VERSION,

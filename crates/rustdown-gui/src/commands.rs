@@ -82,6 +82,8 @@ pub(crate) enum AppCommand {
     ToggleStatusBar,
     ToggleWordWrap,
     ToggleMarks,
+    /// View → Font.
+    SetTextFont(&'static str),
     /// Settings → Open files in: a new window, or a tab.
     SetNewWindows(bool),
     /// Settings → When `MdNotePad` starts.
@@ -325,6 +327,10 @@ impl RustdownApp {
             }
             AppCommand::RemoveExtraLines => self.remove_extra_lines(ctx),
             AppCommand::AddLines => self.add_lines(ctx),
+            AppCommand::SetTextFont(name) => {
+                self.set_text_font(ctx, name);
+                self.save_preferences();
+            }
             AppCommand::SetNewWindows(on) => {
                 self.new_windows = on;
                 self.save_preferences();

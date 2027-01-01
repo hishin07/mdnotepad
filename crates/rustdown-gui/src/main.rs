@@ -75,6 +75,7 @@ mod tab_strip;
 mod table_edit;
 #[cfg(test)]
 mod test_harness;
+mod text_font;
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod text_size_tests;

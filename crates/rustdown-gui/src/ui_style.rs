@@ -294,7 +294,9 @@ pub fn set_wheel_lines(ctx: &egui::Context, lines: u32) {
 /// failure path is a broken `RUSTDOWN_FONT_PATH` environment variable.
 pub fn configure_fonts(ctx: &egui::Context) -> Result<(), String> {
     let env_override = load_env_font_override()?;
-    let fonts = build_fonts(system_fonts_dir().as_deref(), env_override, cfg!(test));
+    let dir = system_fonts_dir();
+    let mut fonts = build_fonts(dir.as_deref(), env_override, cfg!(test));
+    crate::text_font::define(&mut fonts, dir.as_deref());
     if let Ok(mut stored) = FONT_DEFINITIONS.lock() {
         *stored = Some(fonts.clone());
     }
@@ -330,6 +332,7 @@ pub fn add_fallback_fonts(ctx: &egui::Context) {
         );
         fonts.families.insert(heading_family(), chain);
     }
+    crate::text_font::define(&mut fonts, system_fonts_dir().as_deref());
     *stored = Some(fonts.clone());
     drop(stored);
     ctx.set_fonts(fonts);
@@ -337,7 +340,7 @@ pub fn add_fallback_fonts(ctx: &egui::Context) {
 
 /// `%WINDIR%\Fonts` on Windows; `None` elsewhere (no system UI fonts to
 /// prefer on the dev host).
-fn system_fonts_dir() -> Option<PathBuf> {
+pub(crate) fn system_fonts_dir() -> Option<PathBuf> {
     if cfg!(windows) {
         let windir =
             std::env::var_os("WINDIR").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
@@ -550,6 +553,28 @@ pub fn set_serif_headings(ctx: &egui::Context, on: bool) {
         defs.clone()
     };
     ctx.set_fonts(defs);
+}
+
+/// Use the document font chosen in `text_font`.  Takes effect from the
+/// next frame.
+pub(crate) fn apply_text_font(ctx: &egui::Context) {
+    let Ok(mut stored) = FONT_DEFINITIONS.lock() else {
+        return;
+    };
+    let Some(defs) = stored.as_mut() else {
+        return;
+    };
+    crate::text_font::define(defs, system_fonts_dir().as_deref());
+    let defs = defs.clone();
+    drop(stored);
+    ctx.set_fonts(defs);
+}
+
+/// The families of the document's own font, when one is chosen.
+pub(crate) fn document_families(ui: &egui::Ui) -> Option<[egui::FontFamily; 2]> {
+    let families = [false, true].map(crate::text_font::family);
+    ui.fonts(|fonts| fonts.definitions().families.contains_key(&families[0]))
+        .then_some(families)
 }
 
 /// Whether the context's fonts include [`bold_family`].

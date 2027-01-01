@@ -339,6 +339,9 @@ impl RustdownApp {
                 self.hidden_mark_keys(ui);
             }
         }
+        if ui.ctx().memory(|memory| memory.has_focus(editor_id)) {
+            self.word_keys(ui);
+        }
         let scroll_to_caret = std::mem::take(&mut self.editor_ops.scroll_to_caret);
         let cursor_before = egui::TextEdit::load_state(ui.ctx(), editor_id)
             .and_then(|state| state.cursor.char_range());
@@ -646,6 +649,17 @@ impl RustdownApp {
         if let Some(byte) = task_toggle {
             self.toggle_task(ui.ctx(), byte);
         }
+        // Double clicks on the text are `mouse_select`'s: egui's own would
+        // search the whole document for its words (seconds in a long one).
+        // Elsewhere (the title bar) they stay as they are.
+        let delay = if response.contains_pointer() {
+            -1.0
+        } else {
+            egui::InputOptions::default().max_double_click_delay
+        };
+        ui.ctx().options_mut(|options| {
+            options.input_options.max_double_click_delay = delay;
+        });
         if !changed {
             self.link_under_pointer(ui, &response, under);
         }

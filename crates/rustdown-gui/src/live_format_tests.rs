@@ -1163,3 +1163,33 @@ fn double_clicks_select_as_in_windows() {
     button_at(&mut driver, &mut app, start + 10.1, gras, Some(false));
     assert_eq!(chosen(&driver, &app), "");
 }
+
+#[test]
+fn double_clicks_and_word_keys_are_quick_in_a_long_document() {
+    let text = generated_document(60 * 1024);
+    let mut driver = Driver::new();
+    let mut app = hidden_app(&text);
+    let _ = driver.frame(&mut app, Vec::new());
+    let pos = egui::pos2(60.0, 300.0);
+    button_at(&mut driver, &mut app, 49.0, pos, None);
+    let middle = text[..text.len() / 2].rfind(' ').unwrap_or_default();
+    let start = std::time::Instant::now();
+    for (time, pressed) in [(50.0, true), (50.05, false), (50.15, true), (50.2, false)] {
+        button_at(&mut driver, &mut app, time, pos, Some(pressed));
+    }
+    assert!(!caret(&app, &driver.ctx).is_empty(), "a word is selected");
+    let _ = place_caret(&mut driver, &mut app, text[..middle].chars().count());
+    for key in [Key::ArrowRight, Key::ArrowLeft, Key::Backspace, Key::Delete] {
+        let event = Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
+        let _ = driver.frame(&mut app, vec![event]);
+    }
+    // egui's own way takes some ten seconds here (unoptimized: minutes).
+    let took = start.elapsed();
+    assert!(took.as_secs_f32() < 5.0, "{took:?}");
+}
