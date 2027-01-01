@@ -838,7 +838,11 @@ fn hidden_marks_stay_hidden_while_writing() {
     );
     let _ = driver.key(&mut app, Key::Enter);
     assert!(
-        app.tab().doc.text.contains("**bol**\n text"),
+        app.tab()
+            .doc
+            .text
+            .replace("\r\n", "\n")
+            .contains("**bol**\n text"),
         "{}",
         app.tab().doc.text
     );
@@ -940,4 +944,97 @@ fn tables_still_show_their_source_around_the_caret() {
     assert_eq!(view(&app), Some(EditorView::Formatted(Some((2, 4)))));
     type_text(&mut driver, &mut app, "0");
     assert!(app.tab().doc.text.contains("| 01 | 2 |"));
+}
+
+/// The link dialog on the link at `select`, changed by `change` and
+/// answered with Enter.
+fn through_link_dialog(
+    text: &str,
+    select: std::ops::Range<usize>,
+    change: impl FnOnce(&mut crate::hidden_marks_ui::LinkDialog),
+) -> String {
+    let mut driver = Driver::new();
+    let mut app = hidden_app(text);
+    let _ = driver.frame(&mut app, Vec::new());
+    app.select_in_editor(&driver.ctx, select);
+    let _ = driver.frame(&mut app, Vec::new());
+    app.open_link_dialog(&driver.ctx);
+    if let Some(dialog) = app.link_dialog.as_mut() {
+        change(dialog);
+    }
+    for events in [
+        Vec::new(),
+        vec![Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    ] {
+        let input = driver.input(events);
+        let _ = driver.ctx.run(input, |ctx| app.show_link_dialog(ctx));
+    }
+    assert!(app.link_dialog.is_none(), "answered");
+    app.tab().doc.text.as_str().to_owned()
+}
+
+#[test]
+fn the_link_dialog_changes_only_what_was_changed() {
+    for text in [
+        "[lien](http://a.b \"Titre\") x",
+        "[![img](a.png)](http://b.c) x",
+        "[texte][ref] x\n\n[ref]: http://r.s\n",
+        "[un **gras** mot](u) x",
+        "<http://a.b> x",
+    ] {
+        assert_eq!(through_link_dialog(text, 2..2, |_| {}), text);
+    }
+    let address = |dialog: &mut crate::hidden_marks_ui::LinkDialog| {
+        "http://n.w".clone_into(&mut dialog.address);
+    };
+    assert_eq!(
+        through_link_dialog("[un **gras**](u \"T\") x", 2..2, address),
+        "[un **gras**](http://n.w \"T\") x"
+    );
+    assert_eq!(
+        through_link_dialog("a **b c** d", 0..5, address),
+        "[a **b c**](http://n.w) d"
+    );
+    assert_eq!(
+        through_link_dialog("un [lien](u) deux", 0..17, address),
+        "[un lien deux](http://n.w)"
+    );
+    assert_eq!(
+        through_link_dialog("[lien](u) x", 2..2, |dialog| {
+            "a*b".clone_into(&mut dialog.label);
+        }),
+        "[a\\*b](u) x"
+    );
+}
+
+#[test]
+fn keys_of_one_frame_are_done_in_their_order() {
+    let mut driver = Driver::new();
+    let mut app = hidden_app("**abc** d\n");
+    let _ = place_caret(&mut driver, &mut app, 5);
+    let left = Event::Key {
+        key: Key::ArrowLeft,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    let _ = driver.frame(
+        &mut app,
+        vec![
+            Event::Text("x".to_owned()),
+            left,
+            Event::Text("y".to_owned()),
+        ],
+    );
+    for _ in 0..4 {
+        let _ = driver.frame(&mut app, Vec::new());
+    }
+    assert_eq!(app.tab().doc.text.as_str(), "**abcyx** d\n");
 }

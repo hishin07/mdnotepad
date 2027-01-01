@@ -57,26 +57,7 @@ impl Editor {
             &self.pending,
             self.resume.as_ref(),
         );
-        let done = done.unwrap_or_else(|| {
-            // What the editor does by itself.
-            let (range, with) = match action {
-                Action::Insert(typed) => (self.select.clone(), typed.to_owned()),
-                Action::Enter => (
-                    self.select.clone(),
-                    view.enter_text(self.select.start, "\n"),
-                ),
-                _ if !self.select.is_empty() => (self.select.clone(), String::new()),
-                Action::Backspace(_) => (
-                    view.step_back(self.select.start)..self.select.start,
-                    String::new(),
-                ),
-                Action::Delete(_) => (
-                    self.select.start..view.step_over(self.select.start),
-                    String::new(),
-                ),
-            };
-            view.splice(&range, &with)
-        });
+        let done = done.unwrap_or_else(|| view.plain_edit(&self.select, action, "\n"));
         self.pending = done.pending;
         self.resume = done.resume;
         self.text = done.text;
@@ -329,11 +310,78 @@ fn links_are_written_safely() {
         ("a [b] c", "https://a.b/x(y)"),
         ("here", "C:\\My files\\a b.md"),
     ] {
-        let done = view.link(&(4..8), label, address);
+        let done = view.link(&(4..8), &escape_label(label), address, "");
         let wanted: String = format!("see {label} now").split_whitespace().collect();
         assert_eq!(essence_of(&done.text), wanted, "{}", done.text);
         let analysis = analyze(&done.text);
         assert_eq!(analysis.spans().len(), 1);
+    }
+}
+
+#[test]
+fn numbered_lists_keep_what_is_on_the_line() {
+    for (from, to) in [
+        ("1. [lien](http://a.b)|", "1. [lien](http://a.b)\n2. |"),
+        ("1. **gras|**", "1. **gras**\n2. |"),
+        ("1. un **gr|as** mot", "1. un **gr**\n2. **|as** mot"),
+        ("1. `code`|", "1. `code`\n2. |"),
+        ("> 1. **gras|**", "> 1. **gras**\n> 2. |"),
+        ("1. [ ] fait|", "1. [ ] fait\n2. [ ] |"),
+        ("1. a\n2. [ ] |", "1. a\n|"),
+    ] {
+        check(from, |e| e.act(Action::Enter), to);
+    }
+    check("1. [ ] |a", |e| e.back(1), "1. |a");
+    check("1. [ ] **|a**", |e| e.back(1), "1. **|a**");
+}
+
+#[test]
+fn spaces_after_a_line_mark_are_text() {
+    check("- «mot» suite", |e| e.typed("x"), "- x| suite");
+    check("# «Mon» titre", |e| e.typed("x"), "# x| titre");
+    check("- a| suite", |e| e.back(1).typed("x"), "- x| suite");
+}
+
+#[test]
+fn lines_under_the_text_stay_what_they_are() {
+    check("a\n|\n---\nb", |e| e.back(1), "a|\n\n---\nb");
+    check("a|\n\n---\nb", del, "a|\n\n---\nb");
+    check("a\n\n|\n---\nb", |e| e.typed("x"), "a\n\nx|\n\n---\nb");
+    check("Titre|\n---\nx", |e| e.typed("\n"), "Titre\n---\n|\nx");
+    check("**a|**\n===\nx", |e| e.typed("\ny"), "**a**\n===\ny|\nx");
+    check("T|\n===\nx", |e| e.back(1), "|\nx");
+    check("T|\n===", |e| e.back(1), "|");
+    check("- a|\n  - b", del, "- a|b");
+}
+
+#[test]
+fn lines_pasted_into_formatted_text_do_not_break_it() {
+    check(
+        "**gr|as** x",
+        |e| e.act(Action::Insert("a\n\nb")),
+        "**gr**a\n\nb|**as** x",
+    );
+    check("`co|de`", |e| e.typed("`"), "``co`|de``");
+}
+
+#[test]
+fn links_take_in_whole_formatted_words() {
+    for (from, to) in [
+        (
+            "un «deux **trois» quatre** x",
+            Some("deux **trois quatre**"),
+        ),
+        ("b «**c**»", Some("**c**")),
+        ("«un `a*b`» x", Some("un `a*b`")),
+        ("**a «b» c**", Some("b")),
+        ("un «![im](a.png) x»", Some("![im](a.png) x")),
+        ("- «un\n- deux»", None),
+        ("```\n«code»\n```", None),
+    ] {
+        let (text, select) = parse(from);
+        let analysis = analyze(&text);
+        let range = View::new(&text, &analysis).link_range(&select);
+        assert_eq!(range.map(|range| &text[range]), to, "{from}");
     }
 }
 

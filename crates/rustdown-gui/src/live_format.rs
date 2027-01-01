@@ -219,6 +219,8 @@ pub enum SpanKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Span {
     pub kind: SpanKind,
+    /// Where a link goes (empty for everything else).
+    pub target: Box<str>,
     pub outer: Range<usize>,
     pub content: Range<usize>,
 }
@@ -337,6 +339,19 @@ pub fn analyze(text: &str) -> Analysis {
                 if *flag & flag::HEADING != 0 {
                     *flag |= flag::MARK;
                 }
+            }
+        }
+        // More spaces after a line's marks than the one they need are text
+        // (left when the first word is deleted).
+        let marks_end = crate::md_commands::block_prefix_len(&text[start..content_end]);
+        if marks_end > 0 && !code_line[index] {
+            let first = start + marks_end;
+            let extra = bytes[first..content_end]
+                .iter()
+                .take_while(|b| matches!(b, b' ' | b'\t'))
+                .count();
+            for flag in &mut flags[first..first + extra] {
+                *flag &= !(flag::MARK | flag::BOX | flag::TASK);
             }
         }
         // Line breaks: `\n` is body text (it sizes a following empty
@@ -487,7 +502,12 @@ impl Found {
         open.push(Some(self.spans.len()));
         // No content yet: after the opening mark, when there is none.
         let empty = (range.start + 1).min(range.end);
+        let target = match tag {
+            Tag::Link { dest_url, .. } => Box::from(dest_url.as_ref()),
+            _ => Box::default(),
+        };
         self.spans.push(Span {
+            target,
             kind,
             outer: range.clone(),
             content: empty..empty,
@@ -552,6 +572,7 @@ fn scan_events(text: &str, flags: &mut [u16], found: &mut Found) {
                 .take_while(|&&b| b == b'`')
                 .count();
             found.spans.push(Span {
+                target: Box::default(),
                 kind: SpanKind::Code,
                 outer: range.clone(),
                 content: range.start + ticks..range.end.saturating_sub(ticks),

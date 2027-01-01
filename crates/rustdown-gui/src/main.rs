@@ -339,6 +339,8 @@ struct RustdownApp {
     /// View → Markdown marks: the editor shows them on the caret's line.
     show_marks: bool,
     hidden_marks: hidden_marks_ui::HiddenMarksState,
+    /// Keys for the editor's next frame (see `hidden_mark_keys`).
+    waiting_keys: Vec<egui::Event>,
     link_dialog: Option<hidden_marks_ui::LinkDialog>,
     /// Settings → Scroll speed: lines per wheel notch, 0 = as Windows.
     wheel_lines: u32,
@@ -433,6 +435,7 @@ impl Default for RustdownApp {
             word_wrap: true,
             show_marks: true,
             hidden_marks: hidden_marks_ui::HiddenMarksState::default(),
+            waiting_keys: Vec::new(),
             link_dialog: None,
             wheel_lines: 0,
             status_bar_visible: true,

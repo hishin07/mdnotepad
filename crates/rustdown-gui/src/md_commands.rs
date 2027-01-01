@@ -367,9 +367,17 @@ struct Prefix {
 }
 
 /// Length in bytes of the quote, list and heading marks (and indentation)
-/// at the start of `line`.
+/// at the start of `line`, each with one space after it.
 pub(crate) fn block_prefix_len(line: &str) -> usize {
-    parse_prefix(line).content_start
+    let prefix = parse_prefix(line);
+    if prefix.heading > 0 {
+        skip_one_space(
+            line.as_bytes(),
+            prefix.list_end + usize::from(prefix.heading),
+        )
+    } else {
+        prefix.content_start
+    }
 }
 
 fn parse_prefix(line: &str) -> Prefix {

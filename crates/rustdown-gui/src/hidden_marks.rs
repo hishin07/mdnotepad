@@ -244,6 +244,10 @@ impl<'a> View<'a> {
         }
         let zone = self.zone(pos)?;
         let start = self.line_start(pos);
+        if zone.start > start {
+            // The box of a numbered task, and the space after it.
+            return Some(zone.start..zone.end.min(zone.start + "[ ] ".len()));
+        }
         let len = crate::md_commands::block_prefix_len(&self.text[start..self.line_end(pos)]);
         let end = (start + len).min(zone.end);
         // Marks, not just indentation.
@@ -423,6 +427,104 @@ impl<'a> View<'a> {
         pending: &Pending,
         resume: Option<&Resume>,
     ) -> Option<Outcome> {
+        let below = self.lines_under(select.end);
+        let done = self.edit_text(select, action, eol, pending, resume);
+        if below.is_empty() {
+            return done;
+        }
+        let done = done.unwrap_or_else(|| self.plain_edit(select, action, eol));
+        Some(self.keep_lines_under(done, &below, eol))
+    }
+
+    /// What the editor itself does for `action`.
+    pub(crate) fn plain_edit(
+        &self,
+        select: &Range<usize>,
+        action: Action<'_>,
+        eol: &str,
+    ) -> Outcome {
+        let pos = select.start;
+        match action {
+            Action::Insert(typed) => self.splice(select, typed),
+            Action::Enter => match crate::list_continue::on_enter(self.text, pos) {
+                Some(crate::list_continue::OnEnter::EndList(_)) if select.is_empty() => {
+                    self.splice(&(self.line_start(pos)..pos), "")
+                }
+                _ => self.splice(select, &self.enter_text(pos, eol)),
+            },
+            _ if !select.is_empty() => self.splice(select, ""),
+            Action::Backspace(_) => self.splice(&(self.step_back(pos)..pos), ""),
+            Action::Delete(_) => self.splice(&(pos..self.step_over(pos)), ""),
+        }
+    }
+
+    /// The rules and heading underlines on the three lines under `pos`:
+    /// what they are can change with the text above them.
+    fn lines_under(&self, pos: usize) -> Vec<(usize, Row)> {
+        let mut found = Vec::new();
+        let mut line = pos;
+        for _ in 0..3 {
+            let Some(next) = self.next_line(line) else {
+                break;
+            };
+            line = next;
+            let row = self.analysis.row(line);
+            if matches!(row, Row::Rule | Row::Underline) {
+                found.push((line, row));
+            }
+        }
+        found
+    }
+
+    /// `done` with the lines `under` it still what they were: a rule gets
+    /// an empty line above it again, the underline of a title that is gone
+    /// goes too.
+    fn keep_lines_under(&self, mut done: Outcome, under: &[(usize, Row)], eol: &str) -> Outcome {
+        for &(line, row) in under {
+            let Some(at) = done.text.len().checked_sub(self.text.len() - line) else {
+                continue;
+            };
+            // Deleted, or joined with the line above.
+            if at < done.select.end
+                || !done.text.is_char_boundary(at)
+                || done.text[at..] != self.text[line..]
+                || (at > 0 && !done.text[..at].ends_with('\n'))
+            {
+                continue;
+            }
+            let now = analyze(&done.text).row(at);
+            if now == row {
+                continue;
+            }
+            if row == Row::Rule {
+                done.text.insert_str(at, eol);
+            } else {
+                let end = done.text[at..]
+                    .find('\n')
+                    .map_or(done.text.len(), |length| at + length + 1);
+                done.text.replace_range(at..end, "");
+                if at == done.text.len() && done.text.ends_with('\n') && done.select.end < at {
+                    let cut = at - 1;
+                    done.text
+                        .truncate(cut - usize::from(done.text[..cut].ends_with('\r')));
+                }
+                let end = done.text.len();
+                done.select = done.select.start.min(end)..done.select.end.min(end);
+            }
+            // The lines further down moved.
+            break;
+        }
+        done
+    }
+
+    fn edit_text(
+        &self,
+        select: &Range<usize>,
+        action: Action<'_>,
+        eol: &str,
+        pending: &Pending,
+        resume: Option<&Resume>,
+    ) -> Option<Outcome> {
         if !select.is_empty() {
             return self.edit_selection(select, action, eol);
         }
@@ -513,10 +615,20 @@ impl<'a> View<'a> {
             .filter(|run| run.end > pos)
             .map(|run| run.start.max(pos) - pos..run.end - pos)
             .collect();
-        let mut wanted = essence(&self.text[..pos], &before);
-        wanted.extend(typed.chars().filter(|c| !c.is_whitespace()));
-        wanted.push_str(&essence(&self.text[pos..], &after));
-        essence_of(&outcome.text) == wanted
+        let before = essence(&self.text[..pos], &before);
+        let after = essence(&self.text[pos..], &after);
+        let shown = essence_of(&outcome.text);
+        let Some(middle) = shown
+            .strip_prefix(before.as_str())
+            .and_then(|rest| rest.strip_suffix(after.as_str()))
+        else {
+            return false;
+        };
+        // Pasted Markdown, or the next list marker, shows without its marks.
+        middle == essence(typed, &[]) || middle == essence_of(typed) || {
+            let with_text = format!("{}x", typed.trim_start());
+            essence_of(&with_text).strip_suffix('x') == Some(middle)
+        }
     }
 
     fn insert(
@@ -595,6 +707,12 @@ impl<'a> View<'a> {
             });
             return Some(done);
         }
+        if !blank
+            && !self.analysis.in_code_block(pos)
+            && let Some(done) = self.insert_apart(pos, typed)
+        {
+            return Some(done);
+        }
         let run = self.run_at(pos)?;
         let pos = match self.zone(pos) {
             // Never in front of the marks of a line.
@@ -625,9 +743,10 @@ impl<'a> View<'a> {
             .find(|&place| self.adds(&self.splice(&(place..place), typed), place, typed));
         // (A sign may well mean something to Markdown by itself.)
         if good.is_none()
-            && typed
-                .chars()
-                .all(|c| c.is_alphanumeric() || c.is_whitespace())
+            && (typed.contains('\n')
+                || typed
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || c.is_whitespace()))
         {
             return Some(self.insert_plain(pos, typed));
         }
@@ -640,6 +759,49 @@ impl<'a> View<'a> {
             });
         }
         Some(done)
+    }
+
+    /// Several lines pasted into formatted text, which does not reach over
+    /// them, and a backtick typed into code.
+    fn insert_apart(&self, pos: usize, typed: &str) -> Option<Outcome> {
+        let inside: Vec<&Span> = self
+            .spans()
+            .iter()
+            .filter(|span| span.content.start < pos && pos < span.content.end)
+            .collect();
+        if let Some(code) = inside.last().filter(|span| span.kind == SpanKind::Code)
+            && typed.contains('`')
+            && !typed.contains('\n')
+        {
+            let content = &code.content;
+            let (left, right) = (&self.text[content.start..pos], &self.text[pos..content.end]);
+            let inner = format!("{left}{typed}{right}");
+            let longest = inner.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+            let marks = "`".repeat(longest + 1);
+            let mut done = self.splice(&code.outer, &format!("{marks}{inner}{marks}"));
+            let caret = code.outer.start + marks.len() + left.len() + typed.len();
+            done.select = caret..caret;
+            return Some(done);
+        }
+        if !typed.contains('\n') || inside.is_empty() {
+            return None;
+        }
+        let (mut close, mut open) = (String::new(), String::new());
+        for span in &inside {
+            let (opening, closing) = self.marks_of(span);
+            close.insert_str(0, closing);
+            open.push_str(opening);
+        }
+        let (from, to) = self.blanks_around(pos);
+        let (left, right) = (&self.text[from..pos], &self.text[pos..to]);
+        let head = format!("{close}{left}{typed}");
+        let mut done = self.splice(&(from..to), &format!("{head}{right}{open}"));
+        done.select = from + head.len()..from + head.len();
+        Some(if self.adds(&done, pos, typed) {
+            done
+        } else {
+            self.insert_plain(pos, typed)
+        })
     }
 
     /// Whether `marks` only end bold, italic or struck text.
@@ -788,7 +950,7 @@ impl<'a> View<'a> {
         let start = self.line_start(pos);
         if let Some(prefix) = self.block_prefix(pos) {
             if matches!(on_enter(self.text, pos), Some(OnEnter::EndList(_))) {
-                return Some(self.splice(&prefix, ""));
+                return Some(self.splice(&(start..prefix.end), ""));
             }
             let at_start = pos <= self.content_start(pos);
             let heading = self.text[prefix.clone()].contains('#');
@@ -798,6 +960,14 @@ impl<'a> View<'a> {
                 done.select = pos + eol.len()..pos + eol.len();
                 return Some(done);
             }
+        }
+        if let Some(next) = self.next_line(pos)
+            && self.analysis.row(next) == Row::Underline
+            && !self.shows(pos..self.line_end(pos))
+        {
+            // Under the title's line.
+            let end = self.line_end(next);
+            return Some(self.splice(&(end..end), eol));
         }
         let mut at = pos;
         for span in self.spans().iter().rev() {
@@ -831,11 +1001,11 @@ impl<'a> View<'a> {
         let typed = self.enter_text(at, eol);
         let with = format!("{close}{blanks}{typed}{open}");
         let done = self.splice(&(from..to), &with);
-        if self.adds(&done, at, "") {
+        if self.adds(&done, at, &typed) {
             return Some(done);
         }
         let done = self.splice(&(pos..pos), &typed);
-        Some(if self.adds(&done, pos, "") {
+        Some(if self.adds(&done, pos, &typed) {
             done
         } else {
             self.insert_plain(pos, &typed)
@@ -928,7 +1098,7 @@ impl<'a> View<'a> {
             };
             return match self.analysis.row(next) {
                 Row::Text => {
-                    self.run_at(next).or_else(|| self.run_at(pos))?;
+                    self.zone(next).or_else(|| self.run_at(pos))?;
                     Some(self.remove(self.line_end(pos)..next))
                 }
                 Row::Rule | Row::Underline => {
@@ -1362,13 +1532,15 @@ impl<'a> View<'a> {
         }
     }
 
-    /// A link to `address` named `label`, in place of `range`.
-    pub(crate) fn link(&self, range: &Range<usize>, label: &str, address: &str) -> Outcome {
-        let label = label
-            .replace(['\r', '\n'], " ")
-            .replace('\\', "\\\\")
-            .replace('[', "\\[")
-            .replace(']', "\\]");
+    /// A link named `label` (Markdown) to `address`, with what else the old
+    /// link had after its address (`rest`, a title), in place of `range`.
+    pub(crate) fn link(
+        &self,
+        range: &Range<usize>,
+        label: &str,
+        address: &str,
+        rest: &str,
+    ) -> Outcome {
         let address = address.trim();
         let plain = address
             .chars()
@@ -1379,7 +1551,52 @@ impl<'a> View<'a> {
             let escaped = address.replace('<', "%3C").replace('>', "%3E");
             format!("<{}>", escaped.replace(['\r', '\n'], ""))
         };
-        self.splice(range, &format!("[{label}]({address})"))
+        self.splice(range, &format!("[{label}]({address}{rest})"))
+    }
+
+    /// Whether `done` shows `label` in place of `range`, and nothing else
+    /// changed.
+    pub(crate) fn link_is_clean(&self, range: &Range<usize>, label: &str, done: &Outcome) -> bool {
+        let before = self.visible(0..range.start);
+        let after = self.visible(range.end..self.text.len());
+        essence_of(&done.text) == essence(&format!("{before}{label}{after}"), &[])
+    }
+
+    /// What a link over `select` takes in: whole formatted words, without
+    /// the spaces around; `None` over several lines or in code.
+    pub(crate) fn link_range(&self, select: &Range<usize>) -> Option<Range<usize>> {
+        let at = select.start;
+        if self.analysis.in_code_block(at) || self.analysis.row(at) != Row::Text {
+            return None;
+        }
+        if select.is_empty() {
+            return Some(select.clone());
+        }
+        let mut range = self.trimmed(select);
+        if self.text[range.clone()].contains('\n') {
+            return None;
+        }
+        loop {
+            let old = range.clone();
+            for span in self.spans() {
+                let (outer, content) = (&span.outer, &span.content);
+                let apart = outer.end <= range.start || range.end <= outer.start;
+                let around = span.kind != SpanKind::Code
+                    && content.start <= range.start
+                    && range.end <= content.end
+                    && !(content.start == range.start && content.end == range.end);
+                if !apart && !around {
+                    range.start = range.start.min(outer.start);
+                    range.end = range.end.max(outer.end);
+                }
+            }
+            if range == old {
+                break;
+            }
+        }
+        let text = &self.text[range.clone()];
+        let start = range.start + text.len() - text.trim_start().len();
+        Some(start..start + text.trim().len())
     }
 
     /// The text one sees in `range`.
@@ -1393,14 +1610,19 @@ impl<'a> View<'a> {
             .map(|(_, c)| c)
             .collect()
     }
+}
 
-    /// Selection for the link dialog: without marks at the ends.
-    pub(crate) fn link_range(&self, select: &Range<usize>) -> Range<usize> {
-        if select.is_empty() {
-            return select.clone();
+/// `text` as the text of a link, its own signs kept from meaning anything.
+pub(crate) fn escape_label(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\r' | '\n' => out.push(' '),
+            '\\' | '[' | ']' | '*' | '_' | '`' | '~' | '<' => out.extend(['\\', c]),
+            c => out.push(c),
         }
-        self.trimmed(select)
     }
+    out
 }
 
 #[cfg(test)]

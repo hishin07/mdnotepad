@@ -69,7 +69,13 @@ fn list_marker(rest: &str) -> Option<(usize, String)> {
                 return None;
             }
             let number: u64 = rest[..digits].parse().ok()?;
-            Some((digits + 2, format!("{}{delimiter} ", number + 1)))
+            let next = number + 1;
+            let task = matches!(rest[digits + 2..].get(..4), Some("[ ] " | "[x] " | "[X] "));
+            Some(if task {
+                (digits + 6, format!("{next}{delimiter} [ ] "))
+            } else {
+                (digits + 2, format!("{next}{delimiter} "))
+            })
         }
         _ => None,
     }

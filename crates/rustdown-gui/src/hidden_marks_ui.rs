@@ -13,7 +13,7 @@ use eframe::egui::{
 use crate::{
     RustdownApp,
     edit_ops::{byte_to_char, char_to_byte},
-    hidden_marks::{Action, Move, Outcome, Pending, Resume, View},
+    hidden_marks::{Action, Move, Outcome, Pending, Resume, View, escape_label},
     live_format::SpanKind,
     md_commands::MdCommand,
     tab::TabId,
@@ -39,6 +39,12 @@ pub(crate) struct LinkDialog {
     seq: u64,
     pub(crate) label: String,
     pub(crate) address: String,
+    /// The link's text as it is in the document, for a text left as it is.
+    source: String,
+    shown: String,
+    /// What follows the address (a title), and the address now.
+    rest: String,
+    target: String,
     /// Changing a link that is there.
     existing: bool,
     focus: bool,
@@ -66,6 +72,60 @@ fn action_of(event: &Event) -> Option<Action<'_>> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// What a link's source has after its address: ` "title"`.
+fn title_of(tail: &str) -> String {
+    let Some(inside) = tail
+        .strip_prefix("](")
+        .and_then(|rest| rest.strip_suffix(')'))
+    else {
+        return String::new();
+    };
+    let inside = inside.trim_start();
+    let end = if inside.starts_with('<') {
+        inside.find('>').map(|at| at + 1)
+    } else {
+        inside.find(char::is_whitespace)
+    };
+    end.map_or_else(String::new, |end| inside[end..].trim_end().to_owned())
+}
+
+/// `select` without the punctuation at its ends.
+fn without_signs(text: &str, select: &Range<usize>) -> Range<usize> {
+    let selected = &text[select.clone()];
+    let start = selected.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let from = select.end - start.len();
+    let inside = start.trim_end_matches(|c: char| !c.is_alphanumeric());
+    from..from + inside.len()
+}
+
+/// Whether `event` moves the caret or changes the text in the editor's own
+/// way, so that edits after it have to wait for it.
+const fn moves_caret(event: &Event) -> bool {
+    match event {
+        Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } => {
+            matches!(
+                key,
+                Key::ArrowLeft
+                    | Key::ArrowRight
+                    | Key::ArrowUp
+                    | Key::ArrowDown
+                    | Key::Home
+                    | Key::End
+                    | Key::PageUp
+                    | Key::PageDown
+                    | Key::Tab
+            ) || (modifiers.command && matches!(key, Key::A | Key::Z | Key::Y))
+        }
+        Event::Ime(_) | Event::PointerButton { .. } => true,
+        _ => false,
     }
 }
 
@@ -233,15 +293,26 @@ impl RustdownApp {
     /// hidden marks here, and take their events away.
     pub(crate) fn hidden_mark_keys(&mut self, ui: &egui::Ui) {
         let ctx = ui.ctx().clone();
+        // Keys that had to wait for the frame before.
+        let waiting = std::mem::take(&mut self.waiting_keys);
+        if !waiting.is_empty() {
+            ui.input_mut(|input| drop(input.events.splice(0..0, waiting)));
+        }
         let events = ui.input(|input| input.events.clone());
+        let mut stopped = None;
         let mut handled = vec![false; events.len()];
         let mut done_any = false;
         for (index, event) in events.iter().enumerate() {
             let Some(action) = action_of(event) else {
+                if moves_caret(event) {
+                    stopped = Some(index);
+                    break;
+                }
                 continue;
             };
             let chars = self.editor_selection(&ctx);
             if (matches!(event, Event::Cut) && chars.is_empty()) || self.in_shown_block(&chars) {
+                stopped = Some(index);
                 break;
             }
             let select = self.selected_bytes(&ctx);
@@ -262,6 +333,7 @@ impl RustdownApp {
                 View::new(&text, analysis).edit(&select, action, eol, &pending, resume.as_ref())
             };
             let Some(outcome) = outcome else {
+                stopped = Some(index);
                 break;
             };
             if matches!(event, Event::Cut) {
@@ -271,6 +343,25 @@ impl RustdownApp {
             self.editor_ops.scroll_to_caret = true;
             handled[index] = true;
             done_any = true;
+        }
+        // What comes after the editor's own doing is looked at next frame.
+        if let Some(stopped) = stopped
+            && events[stopped + 1..]
+                .iter()
+                .any(|event| action_of(event).is_some() || moves_caret(event))
+        {
+            for (index, event) in events.iter().enumerate().skip(stopped + 1) {
+                let waits = match event {
+                    Event::Key { pressed, .. } => *pressed,
+                    Event::Text(_) | Event::Paste(_) | Event::Cut | Event::Copy => true,
+                    _ => false,
+                };
+                if waits {
+                    self.waiting_keys.push(event.clone());
+                    handled[index] = true;
+                    done_any = true;
+                }
+            }
         }
         if done_any {
             let mut index = 0;
@@ -311,7 +402,11 @@ impl RustdownApp {
             let text = Arc::clone(&self.tab().doc.text);
             let outcome = {
                 let analysis = self.tab_mut().doc.formatted_analysis();
-                View::new(&text, analysis).toggle(&select, kind)
+                let view = View::new(&text, analysis);
+                // A mark between a sign and a letter is none for Markdown:
+                // `(**word**)s` rather than `**(word)**s`.
+                view.toggle(&select, kind)
+                    .or_else(|| view.toggle(&without_signs(&text, &select), kind))
             };
             if let Some(outcome) = outcome {
                 self.apply_outcome(ctx, outcome);
@@ -332,30 +427,26 @@ impl RustdownApp {
         let analysis = self.tab_mut().doc.formatted_analysis();
         let view = View::new(&text, analysis);
         let dialog = if let Some(link) = view.link_at(&select) {
-            let target = &text[link.content.end..link.outer.end];
-            let address = target
-                .strip_prefix("](")
-                .and_then(|rest| rest.strip_suffix(')'))
-                .map_or("", str::trim);
-            let address = address
-                .strip_prefix('<')
-                .and_then(|rest| rest.strip_suffix('>'))
-                .unwrap_or(address);
+            let tail = &text[link.content.end..link.outer.end];
+            let label = view.visible(link.content.clone());
             LinkDialog {
                 tab,
                 seq,
                 range: link.outer.clone(),
-                label: view.visible(link.content.clone()),
-                address: if address.is_empty() {
-                    text[link.content.clone()].to_owned()
-                } else {
-                    address.to_owned()
-                },
+                source: text[link.content.clone()].to_owned(),
+                shown: label.clone(),
+                label,
+                rest: title_of(tail),
+                target: link.target.to_string(),
+                address: link.target.to_string(),
                 existing: true,
                 focus: true,
             }
         } else {
-            let range = view.link_range(&select);
+            let Some(range) = view.link_range(&select) else {
+                self.notify(ctx, "Select text on one line, outside code, to link it.");
+                return;
+            };
             let label = view.visible(range.clone());
             let trimmed = label.trim();
             let is_address = !trimmed.contains(char::is_whitespace)
@@ -363,6 +454,8 @@ impl RustdownApp {
             LinkDialog {
                 tab,
                 seq,
+                source: text[range.clone()].to_owned(),
+                shown: label.clone(),
                 range,
                 address: if is_address {
                     trimmed.to_owned()
@@ -370,6 +463,8 @@ impl RustdownApp {
                     String::new()
                 },
                 label,
+                rest: String::new(),
+                target: String::new(),
                 existing: false,
                 focus: true,
             }
@@ -433,22 +528,34 @@ impl RustdownApp {
                 self.link_dialog = Some(dialog);
                 return;
             }
+            self.focus_editor = true;
+            let same_label = dialog.label == dialog.shown && !dialog.source.is_empty();
+            if dialog.existing && same_label && dialog.address == dialog.target {
+                return;
+            }
             let text = Arc::clone(&self.tab().doc.text);
-            let label = if dialog.label.trim().is_empty() {
+            let shown = if dialog.label.trim().is_empty() {
                 dialog.address.trim()
             } else {
                 dialog.label.as_str()
             };
             let outcome = {
                 let analysis = self.tab_mut().doc.formatted_analysis();
-                View::new(&text, analysis).link(&dialog.range, label, &dialog.address)
+                let view = View::new(&text, analysis);
+                // With its formatting, where Markdown allows it.
+                let full = view.link(&dialog.range, &dialog.source, &dialog.address, &dialog.rest);
+                if same_label && view.link_is_clean(&dialog.range, shown, &full) {
+                    full
+                } else {
+                    let label = escape_label(shown);
+                    view.link(&dialog.range, &label, &dialog.address, &dialog.rest)
+                }
             };
             self.apply_outcome(ctx, outcome);
-            self.focus_editor = true;
         } else if answer == Some(cancel) {
             self.focus_editor = true;
         } else if answer == Some(1) {
-            let label = dialog.label.clone();
+            let label = dialog.source.clone();
             let end = dialog.range.start + label.len();
             self.replace_text_undoable(ctx, dialog.range, &label, end..end);
             self.focus_editor = true;
