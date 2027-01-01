@@ -5,7 +5,7 @@ use eframe::egui;
 
 use super::{
     BundledDoc, CloseChoice, ClosePrompt, Mode, RustdownApp, clamped_zoom_factor,
-    markdown_file_dialog, zoom_with_factor, zoom_with_step,
+    markdown_file_dialog, take_zoom_steps, zoom_with_steps,
 };
 use crate::{
     cli::LaunchOptions,
@@ -42,6 +42,7 @@ impl RustdownApp {
             chosen_mode: Mode::from_str_lossy(&prefs.mode).unwrap_or_default(),
             new_files_mode: Mode::from_str_lossy(&prefs.new_files_mode),
             nav_visible: prefs.nav_visible,
+            nav_left: prefs.nav_left,
             heading_color_mode: prefs.heading_color_mode,
             side_by_side_scroll_sync: prefs.side_by_side_scroll_sync,
             auto_save: prefs.auto_save,
@@ -526,6 +527,7 @@ impl RustdownApp {
     pub(crate) fn preferences(&self) -> preferences::UserPreferences {
         preferences::UserPreferences {
             nav_visible: self.nav_visible,
+            nav_left: self.nav_left,
             heading_color_mode: self.heading_color_mode,
             side_by_side_scroll_sync: self.side_by_side_scroll_sync,
             zoom_factor: self.zoom,
@@ -567,14 +569,24 @@ impl RustdownApp {
         }
     }
 
-    /// Zoom in or out by `delta` (Ctrl+Plus / Ctrl+Minus).
-    pub(crate) fn adjust_zoom(&mut self, delta: f32) {
-        self.set_zoom(zoom_with_step(self.zoom, delta));
+    /// Zoom in or out by `steps` of 5 % (Ctrl+Plus / Ctrl+Minus).
+    pub(crate) fn adjust_zoom(&mut self, steps: f32) {
+        self.set_zoom(zoom_with_steps(self.zoom, steps));
     }
 
-    /// Zoom by `factor` (Ctrl+wheel, pinch).
+    /// Zoom by egui's `factor` of this frame (Ctrl+wheel, pinch), a step
+    /// for each wheel notch.
     pub(crate) fn adjust_zoom_factor(&mut self, factor: f32) {
-        self.set_zoom(zoom_with_factor(self.zoom, factor));
+        // egui's factor for a whole notch is e^0.2 (40 points at 1/200).
+        const NOTCH: f32 = 0.2;
+        if !factor.is_finite() || factor <= 0.0 {
+            return;
+        }
+        self.zoom_turned += factor.ln() / NOTCH;
+        let steps = take_zoom_steps(&mut self.zoom_turned);
+        if steps != 0.0 {
+            self.adjust_zoom(steps);
+        }
     }
 
     /// Back to 100 % (Ctrl+0).

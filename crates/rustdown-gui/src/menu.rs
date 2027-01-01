@@ -589,6 +589,11 @@ impl RustdownApp {
                 AppCommand::ToggleFormatToolbar,
             ),
             ("Outline", self.nav_visible, AppCommand::ToggleOutline),
+            (
+                "Outline on the left",
+                self.nav_left,
+                AppCommand::ToggleOutlineSide,
+            ),
             ("Focus mode", self.focus_mode, AppCommand::ToggleFocusMode),
         ] {
             self.menu_toggle(ui, label, checked, cmd);
@@ -709,7 +714,7 @@ impl RustdownApp {
     }
 
     /// Settings → Zoom: a slider over the zoom range in the steps of
-    /// Ctrl+Plus / Ctrl+Minus (10 %).  Zoom scales the whole window,
+    /// Ctrl+Plus / Ctrl+Minus (5 %).  Zoom scales the whole window,
     /// this menu too, so a drag takes effect when it ends (the slider
     /// would otherwise move under the pointer).  The slider starts at the
     /// item text column and its value ends at the shortcut column.
@@ -732,7 +737,7 @@ impl RustdownApp {
             let range = crate::MIN_ZOOM_FACTOR * 100.0..=crate::MAX_ZOOM_FACTOR * 100.0;
             let slider = egui::Slider::new(&mut percent, range)
                 .suffix(" %")
-                .step_by(10.0)
+                .step_by(f64::from(crate::ZOOM_STEP))
                 .fixed_decimals(0);
             let response = ui.add(slider).on_hover_text(tr(ZOOM_SLIDER_HINT));
             if response.dragged() {
@@ -1790,7 +1795,7 @@ mod tests {
         assert_no_missing_glyphs(&ui.ctx, &output);
         // Its items run their commands.
         let _ = ui.click(&mut app, zoom_in.center());
-        assert!((app.zoom - 1.1).abs() < 1e-6, "{}", app.zoom);
+        assert!((app.zoom - 1.05).abs() < 1e-6, "{}", app.zoom);
     }
 
     /// The settings menu's captions and the zoom slider start at the item

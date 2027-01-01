@@ -18,6 +18,8 @@ pub enum NavScrollTarget {
 pub struct NavState {
     /// Whether the panel is visible.
     pub visible: bool,
+    /// On the left of the document, not the right.
+    pub on_left: bool,
     /// Cached heading outline.
     pub outline: Vec<HeadingEntry>,
     /// The source text the outline was extracted from (for label resolution).
@@ -68,6 +70,7 @@ impl Default for NavState {
     fn default() -> Self {
         Self {
             visible: false,
+            on_left: false,
             outline: Vec::new(),
             outline_source: Arc::new(String::new()),
             outline_seq: u64::MAX,
@@ -200,7 +203,12 @@ impl NavState {
             .fill(ctx.style().visuals.panel_fill)
             .inner_margin(6);
 
-        egui::SidePanel::right("navigation")
+        let side = if self.on_left {
+            egui::SidePanel::left
+        } else {
+            egui::SidePanel::right
+        };
+        side(egui::Id::new("navigation"))
             .resizable(true)
             .default_width(NAV_PANEL_DEFAULT_WIDTH)
             .width_range(NAV_PANEL_MIN_WIDTH..=NAV_PANEL_MAX_WIDTH)

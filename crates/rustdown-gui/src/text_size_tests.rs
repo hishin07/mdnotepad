@@ -369,38 +369,48 @@ fn zoom_scales_the_whole_window() {
     assert_eq!(painted(&before), expected());
     assert_eq!(window.ctx.zoom_factor(), 1.0);
 
-    // Ctrl+Plus twice: 120 %, for everything (sizes in points stay).
+    // Ctrl+Plus twice: 110 %, for everything (sizes in points stay).
     for _ in 0..2 {
         let _ = window.frames(&mut app, vec![key(Key::Plus, Modifiers::COMMAND)]);
     }
-    assert!((app.zoom - 1.2).abs() < 1e-6, "{}", app.zoom);
+    assert!((app.zoom - 1.1).abs() < 1e-6, "{}", app.zoom);
     let output = window.frames(&mut app, Vec::new());
     assert_eq!(painted(&output), expected());
-    assert!((window.ctx.zoom_factor() - 1.2).abs() < 1e-6);
+    assert!((window.ctx.zoom_factor() - 1.1).abs() < 1e-6);
     assert!(
-        crate::test_harness::find_text(&output, "120%").is_some(),
+        crate::test_harness::find_text(&output, "110%").is_some(),
         "the status bar shows the zoom"
     );
     assert_eq!(app.preferences().zoom_factor, app.zoom, "saved");
 
     // Ctrl+Minus, then Ctrl+0 back to 100 %.
     let _ = window.frames(&mut app, vec![key(Key::Minus, Modifiers::COMMAND)]);
-    assert!((app.zoom - 1.1).abs() < 1e-6, "{}", app.zoom);
+    assert!((app.zoom - 1.05).abs() < 1e-6, "{}", app.zoom);
     let _ = window.frames(&mut app, vec![key(Key::Num0, Modifiers::COMMAND)]);
     assert_eq!(app.zoom, 1.0);
     let _ = window.frames(&mut app, Vec::new());
     assert_eq!(window.ctx.zoom_factor(), 1.0);
 
-    // Ctrl+wheel zooms too.
-    let wheel = Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Line,
-        delta: egui::vec2(0.0, 1.0),
-        modifiers: Modifiers::COMMAND,
-    };
-    let _ = window.frames(&mut app, vec![wheel]);
-    assert!(app.zoom > 1.0, "{}", app.zoom);
-    let _ = window.frames(&mut app, Vec::new());
-    assert!(window.ctx.zoom_factor() > 1.0);
+    // Ctrl+wheel zooms too, a step for each notch.
+    for (notches, zoom) in [
+        (1.0, 1.05),
+        (1.0, 1.1),
+        (3.0, 1.25),
+        (-1.0, 1.2),
+        (-4.0, 1.0),
+    ] {
+        let wheel = Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, notches),
+            modifiers: Modifiers::COMMAND,
+        };
+        let _ = window.frames(&mut app, vec![wheel]);
+        for _ in 0..20 {
+            let _ = window.frames(&mut app, Vec::new());
+        }
+        assert!((app.zoom - zoom).abs() < 1e-6, "{notches}: {}", app.zoom);
+        assert!((window.ctx.zoom_factor() - zoom).abs() < 1e-6);
+    }
 
     // The zoom range.
     for _ in 0..30 {

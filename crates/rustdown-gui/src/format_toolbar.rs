@@ -50,6 +50,10 @@ pub(crate) fn format_shortcuts() -> Vec<(KeyboardShortcut, AppCommand)> {
         (key(CMD_SHIFT, Key::Q), format(MdCommand::Blockquote)),
         (key(CMD_SHIFT, Key::K), format(MdCommand::CodeBlock)),
         (key(CMD_SHIFT, Key::H), format(MdCommand::HorizontalRule)),
+        (
+            key(CMD.plus(Modifiers::ALT), Key::H),
+            format(MdCommand::HorizontalRuleAbove),
+        ),
         (key(CMD_SHIFT, Key::G), format(MdCommand::Table)),
     ];
     let digits = [
@@ -88,7 +92,8 @@ pub(crate) const fn command_label(cmd: MdCommand) -> &'static str {
         MdCommand::TaskList => "Task list",
         MdCommand::Blockquote => "Quote",
         MdCommand::CodeBlock => "Code block",
-        MdCommand::HorizontalRule => "Horizontal rule",
+        MdCommand::HorizontalRule => "Horizontal rule below",
+        MdCommand::HorizontalRuleAbove => "Horizontal rule above",
         MdCommand::Table => "Table",
     }
 }
@@ -101,12 +106,13 @@ pub(crate) const LIST_COMMANDS: [MdCommand; 3] = [
 ];
 
 /// The buttons between the dropdowns.
-pub(crate) const INLINE_COMMANDS: [MdCommand; 6] = [
+pub(crate) const INLINE_COMMANDS: [MdCommand; 7] = [
     MdCommand::Bold,
     MdCommand::Italic,
     MdCommand::Strikethrough,
     MdCommand::Link,
     MdCommand::Blockquote,
+    MdCommand::HorizontalRuleAbove,
     MdCommand::HorizontalRule,
 ];
 
@@ -662,18 +668,25 @@ fn paint_icon(painter: &Painter, rect: Rect, cmd: MdCommand, color: Color32) {
                 painter.hline(r.left() + 6.0..=right, row_y(3, i), stroke);
             }
         }
-        MdCommand::HorizontalRule => {
-            painter.hline(
-                r.left() + 2.0..=r.right() - 2.0,
-                r.top() + 1.5,
-                Stroke::new(1.0, faint),
-            );
-            painter.hline(r.x_range(), center.y, Stroke::new(1.6, color));
-            painter.hline(
-                r.left() + 2.0..=r.right() - 2.0,
-                r.bottom() - 1.5,
-                Stroke::new(1.0, faint),
-            );
+        MdCommand::HorizontalRule | MdCommand::HorizontalRuleAbove => {
+            // The rule on its side of two lines of text, and an arrow
+            // towards it.
+            let side: f32 = if cmd == MdCommand::HorizontalRule {
+                1.0
+            } else {
+                -1.0
+            };
+            let y = |dy: f32| side.mul_add(dy, center.y);
+            painter.hline(r.x_range(), y(6.0), Stroke::new(2.0, color));
+            for dy in [-6.0, -2.0] {
+                painter.hline(r.left()..=center.x, y(dy), Stroke::new(1.0, faint));
+            }
+            let x = center.x + 4.0;
+            let tip = pos2(x, y(3.0));
+            painter.line_segment([pos2(x, y(-6.5)), tip], stroke);
+            for dx in [-3.0, 3.0] {
+                painter.line_segment([pos2(x + dx, y(0.0)), tip], stroke);
+            }
         }
         MdCommand::Table => {
             let header = Rect::from_min_max(r.min, pos2(r.right(), r.top() + 4.0));
@@ -741,7 +754,7 @@ mod tests {
     #[test]
     fn every_command_is_on_the_toolbar_once_with_a_label_and_a_shortcut() {
         let commands = toolbar_commands();
-        assert_eq!(commands.len(), 19);
+        assert_eq!(commands.len(), 20);
         for (i, cmd) in commands.iter().enumerate() {
             assert!(!commands[i + 1..].contains(cmd), "{cmd:?} twice");
             assert!(command_label(*cmd).is_ascii(), "{cmd:?}");

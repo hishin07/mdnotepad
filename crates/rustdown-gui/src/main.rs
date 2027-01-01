@@ -101,7 +101,8 @@ const DEBOUNCE: Duration = Duration::from_millis(150);
 const DISK_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const DISK_RELOAD_DEBOUNCE: Duration = Duration::from_millis(75);
 const STATS_RECALC_DEBOUNCE: Duration = Duration::from_millis(120);
-const ZOOM_STEP: f32 = 0.1;
+/// One step of Ctrl+Plus, Ctrl+Minus and Ctrl+wheel, in percent.
+const ZOOM_STEP: f32 = 5.0;
 const MIN_ZOOM_FACTOR: f32 = 0.5;
 const MAX_ZOOM_FACTOR: f32 = 3.0;
 const PANEL_EDGE_PADDING: f32 = 8.0;
@@ -307,6 +308,8 @@ struct RustdownApp {
     focus_search: bool,
     /// Outline panel visibility; a persisted preference shared by all tabs.
     nav_visible: bool,
+    /// View → Outline on the left (persisted): not on the right.
+    nav_left: bool,
     heading_color_mode: bool,
     side_by_side_scroll_sync: bool,
     auto_save: bool,
@@ -377,6 +380,8 @@ struct RustdownApp {
     /// View → Zoom (persisted): scales the whole window (egui's zoom
     /// factor, see `sync_zoom`).
     zoom: f32,
+    /// Ctrl+wheel movement not yet a zoom step (see `take_zoom_steps`).
+    zoom_turned: f32,
     /// Cold-start timing, until the first frame is on screen.
     startup: Option<startup_timing::StartupTiming>,
     /// The window's position, size and maximized state (persisted).
@@ -433,6 +438,7 @@ impl Default for RustdownApp {
             search: SearchState::default(),
             focus_search: false,
             nav_visible: false,
+            nav_left: false,
             heading_color_mode: false,
             side_by_side_scroll_sync: false,
             auto_save: false,
@@ -468,6 +474,7 @@ impl Default for RustdownApp {
             untitled_line_ending: line_ending::EndOfLine::NEW_DOCUMENT,
             close_window_with_last_tab: false,
             zoom: 1.0,
+            zoom_turned: 0.0,
             startup: None,
             window: window_state::WindowState::default(),
             focus_mode: false,
@@ -640,19 +647,30 @@ const fn clamped_zoom_factor(zoom_factor: f32) -> f32 {
     zoom_factor.clamp(MIN_ZOOM_FACTOR, MAX_ZOOM_FACTOR)
 }
 
-/// `current_zoom` plus `delta`, to the whole percent (so ten steps of 10 %
-/// land on 200 %, not 200.00002 %).
+/// `current_zoom` moved by `steps` of [`ZOOM_STEP`], always on a multiple of
+/// it: from 112 %, one step up is 115 % and one down 110 %.
 #[must_use]
-fn zoom_with_step(current_zoom: f32, delta: f32) -> f32 {
-    clamped_zoom_factor(((current_zoom + delta) * 100.0).round() / 100.0)
+fn zoom_with_steps(current_zoom: f32, steps: f32) -> f32 {
+    let at = clamped_zoom_factor(current_zoom) * 100.0 / ZOOM_STEP;
+    let nearest = at.round();
+    let from = if (at - nearest).abs() < 0.01 {
+        nearest
+    } else if steps > 0.0 {
+        at.floor()
+    } else {
+        at.ceil()
+    };
+    clamped_zoom_factor((from + steps) * ZOOM_STEP / 100.0)
 }
 
-#[must_use]
-fn zoom_with_factor(current_zoom: f32, factor: f32) -> f32 {
-    if !factor.is_finite() || factor <= 0.0 {
-        return clamped_zoom_factor(current_zoom);
-    }
-    clamped_zoom_factor(current_zoom * factor)
+/// The zoom steps in `turned`, the Ctrl+wheel and pinch movement so far (a
+/// wheel notch is 1, spread over a few frames), taken out of it.
+fn take_zoom_steps(turned: &mut f32) -> f32 {
+    // Past the middle of a notch, so that what stays cannot step back.
+    const ENOUGH: f32 = 0.6;
+    let steps = (turned.abs() + 1.0 - ENOUGH).floor().copysign(*turned);
+    *turned -= steps;
+    steps
 }
 
 impl eframe::App for RustdownApp {

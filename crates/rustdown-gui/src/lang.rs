@@ -114,6 +114,7 @@ const FRENCH: &[(&str, &str)] = &[
     ("Spell check", "Vérification de l'orthographe"),
     ("Formatting toolbar", "Barre de mise en forme"),
     ("Outline", "Sections"),
+    ("Outline on the left", "Sections à gauche"),
     ("Focus mode", "Mode concentration"),
     ("Heading colours", "Titres en couleur"),
     // Settings
@@ -170,7 +171,8 @@ const FRENCH: &[(&str, &str)] = &[
     ("Task list", "Liste de tâches"),
     ("Quote", "Citation"),
     ("Code block", "Bloc de code"),
-    ("Horizontal rule", "Ligne horizontale"),
+    ("Horizontal rule below", "Ligne horizontale en dessous"),
+    ("Horizontal rule above", "Ligne horizontale au-dessus"),
     ("Table", "Tableau"),
     ("Column 1", "Colonne 1"),
     ("| Column 1 | Column 2 |", "| Colonne 1 | Colonne 2 |"),

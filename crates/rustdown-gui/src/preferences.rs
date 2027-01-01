@@ -24,6 +24,8 @@ pub const MAX_WHEEL_LINES: u32 = 20;
 #[allow(clippy::struct_excessive_bools)]
 pub struct UserPreferences {
     pub nav_visible: bool,
+    /// View → Outline on the left, not the right.
+    pub nav_left: bool,
     pub heading_color_mode: bool,
     pub side_by_side_scroll_sync: bool,
     pub zoom_factor: f32,
@@ -86,6 +88,7 @@ impl Default for UserPreferences {
     fn default() -> Self {
         Self {
             nav_visible: false,
+            nav_left: false,
             heading_color_mode: true,
             side_by_side_scroll_sync: true,
             zoom_factor: 1.0,

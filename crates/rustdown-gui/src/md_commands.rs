@@ -45,8 +45,10 @@ pub enum MdCommand {
     Blockquote,
     /// Toggle a fenced code block around the touched lines.
     CodeBlock,
-    /// Insert a `---` line.
+    /// Insert a `---` line under the touched lines.
     HorizontalRule,
+    /// Insert a `---` line right above the touched lines.
+    HorizontalRuleAbove,
     /// Insert a two-column table template.
     Table,
 }
@@ -104,6 +106,7 @@ pub fn apply(cmd: MdCommand, text: &str, selection: Range<usize>, eol: EndOfLine
                 selection: caret..caret,
             }
         }
+        MdCommand::HorizontalRuleAbove => rule_above(text, &sel, eol),
         MdCommand::Table => {
             let (splice, block_start) = insert_block(text, &sel, &TABLE_TEMPLATE.map(tr), eol);
             let cell = block_start + "| ".len();
@@ -932,6 +935,32 @@ fn insert_block(text: &str, sel: &Range<usize>, block: &[&str], eol: &str) -> (S
     )
 }
 
+/// A rule right above the first touched line; the selection stays on its
+/// text.  It takes the place of a blank line there, and gets one above it
+/// when text comes before (`---` right under text would make it a heading).
+fn rule_above(text: &str, sel: &Range<usize>, eol: &str) -> Change {
+    let line = line_at(text, sel.start);
+    let prev = line_before(text, line);
+    let (start, above) = match prev {
+        Some(prev) if prev.is_blank(text) => (prev.start, line_before(text, prev)),
+        _ => (line.start, prev),
+    };
+    let gap = if above.is_some_and(|above| !above.is_blank(text)) {
+        eol
+    } else {
+        ""
+    };
+    let rule = format!("{gap}---{eol}");
+    let moved = |pos: usize| pos - line.start + start + rule.len();
+    Change {
+        selection: moved(sel.start)..moved(sel.end),
+        splices: vec![Splice {
+            range: start..line.start,
+            text: rule,
+        }],
+    }
+}
+
 fn code_block(text: &str, sel: &Range<usize>, eol: &str) -> Change {
     let lines: Vec<Line> = touched_lines(text, sel).collect();
     let (first, last) = (lines[0], lines[lines.len() - 1]);
@@ -1003,8 +1032,8 @@ fn code_block(text: &str, sel: &Range<usize>, eol: &str) -> Change {
 #[cfg(test)]
 mod tests {
     use super::MdCommand::{
-        Blockquote, Bold, BulletList, CodeBlock, Heading, HorizontalRule, InlineCode, Italic, Link,
-        NumberedList, Paragraph, Strikethrough, Table, TaskList,
+        Blockquote, Bold, BulletList, CodeBlock, Heading, HorizontalRule, HorizontalRuleAbove,
+        InlineCode, Italic, Link, NumberedList, Paragraph, Strikethrough, Table, TaskList,
     };
     use super::*;
 
@@ -1371,6 +1400,24 @@ mod tests {
         check(HorizontalRule, "a\n\n‸\n\nb", "a\n\n---\n‸\nb");
         check(HorizontalRule, "a\n\n‸", "a\n\n---\n‸");
         check(HorizontalRule, "«a\nb»\nc", "a\nb\n\n---\n‸\nc");
+    }
+
+    #[test]
+    fn a_rule_goes_right_above_the_line_and_the_caret_stays_on_its_text() {
+        check(HorizontalRuleAbove, "‸", "---\n‸");
+        check(HorizontalRuleAbove, "te‸xt", "---\nte‸xt");
+        check(HorizontalRuleAbove, "a\nb‸c\nd", "a\n\n---\nb‸c\nd");
+        // In place of the blank line above.
+        check(HorizontalRuleAbove, "a\n\nb‸", "a\n\n---\nb‸");
+        check(HorizontalRuleAbove, "a\n\n\nb‸", "a\n\n---\nb‸");
+        check(HorizontalRuleAbove, "\nb‸", "---\nb‸");
+        check(HorizontalRuleAbove, "a\n‸\nb", "a\n\n---\n‸\nb");
+        check(HorizontalRuleAbove, "é\n«b\nc»\nd", "é\n\n---\n«b\nc»\nd");
+        check(
+            HorizontalRuleAbove,
+            "a\r\n\r\n# b‸\r\n",
+            "a\r\n\r\n---\r\n# b‸\r\n",
+        );
     }
 
     #[test]

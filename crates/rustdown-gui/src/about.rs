@@ -192,6 +192,7 @@ impl RustdownApp {
     pub(crate) fn reset_settings(&mut self, ctx: &egui::Context) {
         let defaults = crate::preferences::UserPreferences::default();
         self.nav_visible = defaults.nav_visible;
+        self.nav_left = defaults.nav_left;
         self.heading_color_mode = defaults.heading_color_mode;
         self.side_by_side_scroll_sync = defaults.side_by_side_scroll_sync;
         self.auto_save = defaults.auto_save;

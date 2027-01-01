@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 
 use crate::{
-    BundledDoc, Mode, RustdownApp, ZOOM_STEP, edit_ops, explorer::ExplorerCommand,
+    BundledDoc, Mode, RustdownApp, edit_ops, explorer::ExplorerCommand,
     format_toolbar::FormatCommand, tab::TabId, ui_style::ThemeChoice,
     windows_integration::WindowsCommand,
 };
@@ -73,6 +73,8 @@ pub(crate) enum AppCommand {
     #[allow(dead_code)] // no longer offered
     SetNewFilesMode(Option<Mode>),
     ToggleOutline,
+    /// View → Outline on the left.
+    ToggleOutlineSide,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -301,9 +303,13 @@ impl RustdownApp {
                 self.nav_visible = !self.nav_visible;
                 self.save_preferences();
             }
-            AppCommand::ZoomIn => self.adjust_zoom(ZOOM_STEP),
-            AppCommand::ZoomOut => self.adjust_zoom(-ZOOM_STEP),
+            AppCommand::ZoomIn => self.adjust_zoom(1.0),
+            AppCommand::ZoomOut => self.adjust_zoom(-1.0),
             AppCommand::ZoomReset => self.reset_zoom(),
+            AppCommand::ToggleOutlineSide => {
+                self.nav_left = !self.nav_left;
+                self.save_preferences();
+            }
             AppCommand::ToggleHeadingColors => {
                 self.heading_color_mode = !self.heading_color_mode;
                 for tab in &mut self.tabs {

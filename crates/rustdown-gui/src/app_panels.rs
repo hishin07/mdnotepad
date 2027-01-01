@@ -108,7 +108,7 @@ impl RustdownApp {
         for cmd in cmds {
             self.execute(cmd, ctx);
         }
-        // Ctrl+scroll / pinch zoom is continuous, so it is not a command.
+        // Ctrl+scroll / pinch zoom comes in small parts, so it is not a command.
         if (zoom_delta - 1.0).abs() > f32::EPSILON {
             self.adjust_zoom_factor(zoom_delta);
         }
@@ -258,6 +258,7 @@ impl RustdownApp {
         let opacity = self.content_opacity(ctx);
         // Focus mode shows only the document.
         let nav_visible = self.nav_visible && !self.focus_mode;
+        let nav_left = self.nav_left;
         let focus_mode = self.focus_mode;
         let heading_color_mode = self.heading_color_mode;
         let linked_scrolling = self.side_by_side_scroll_sync;
@@ -270,6 +271,7 @@ impl RustdownApp {
             tab.resolve_nav_scroll_target(ctx, mode);
 
             tab.nav.visible = nav_visible;
+            tab.nav.on_left = nav_left;
             if nav_visible {
                 tab.nav.heading_color_mode = heading_color_mode;
                 tab.nav.refresh_outline(&tab.doc.text, tab.doc.edit_seq);

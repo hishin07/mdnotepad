@@ -272,27 +272,28 @@ fn shortcut_and_zoom_helpers_cover_keyboard_and_scroll_paths() {
         assert_eq!(cmd.shortcut(), Some(expected), "{cmd:?}");
     }
     assert_eq!(AppCommand::ShowAbout.shortcut(), None);
-    assert!((zoom_with_step(1.0, ZOOM_STEP) - 1.1).abs() < f32::EPSILON);
-    assert_eq!(zoom_with_step(MAX_ZOOM_FACTOR, ZOOM_STEP), MAX_ZOOM_FACTOR);
-    assert_eq!(zoom_with_step(MIN_ZOOM_FACTOR, -ZOOM_STEP), MIN_ZOOM_FACTOR);
+    for (from, steps, to) in [
+        (1.0, 1.0, 1.05),
+        (1.05, 1.0, 1.1),
+        (1.0, -1.0, 0.95),
+        (1.0, 20.0, 2.0),
+        // Back on a multiple of 5 %.
+        (1.12, 1.0, 1.15),
+        (1.12, -1.0, 1.1),
+        (MAX_ZOOM_FACTOR, 1.0, MAX_ZOOM_FACTOR),
+        (MIN_ZOOM_FACTOR, -1.0, MIN_ZOOM_FACTOR),
+    ] {
+        let got = zoom_with_steps(from, steps);
+        assert!((got - to).abs() < 1e-6, "{from} {steps}: {got}");
+    }
 
-    assert!((zoom_with_factor(1.0, 1.2) - 1.2).abs() < f32::EPSILON);
-    assert_eq!(zoom_with_factor(MAX_ZOOM_FACTOR, 2.0), MAX_ZOOM_FACTOR);
-    assert!((zoom_with_factor(1.0, 0.0) - 1.0).abs() < f32::EPSILON);
-    assert!((zoom_with_factor(1.0, f32::NAN) - 1.0).abs() < f32::EPSILON);
+    let mut app = RustdownApp::default();
+    for factor in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        app.adjust_zoom_factor(factor);
+        assert_eq!(app.zoom, 1.0, "{factor}");
+    }
 
-    // Edge cases: invalid factors and clamping.
     for (label, input, expected) in [
-        (
-            "negative",
-            zoom_with_factor(1.0, -1.0),
-            clamped_zoom_factor(1.0),
-        ),
-        (
-            "infinity",
-            zoom_with_factor(1.0, f32::INFINITY),
-            clamped_zoom_factor(1.0),
-        ),
         ("clamp low", clamped_zoom_factor(0.1), MIN_ZOOM_FACTOR),
         ("clamp high", clamped_zoom_factor(10.0), MAX_ZOOM_FACTOR),
         ("clamp mid", clamped_zoom_factor(1.5), 1.5),
@@ -1822,6 +1823,9 @@ fn tab_cycling_wraps_and_commands_dispatch() {
     let nav = app.nav_visible;
     app.execute(AppCommand::ToggleOutline, &ctx);
     assert_eq!(app.nav_visible, !nav);
+    assert!(!app.nav_left);
+    app.execute(AppCommand::ToggleOutlineSide, &ctx);
+    assert!(app.nav_left && app.preferences().nav_left);
 
     app.execute(AppCommand::SetMode(Mode::Preview), &ctx);
     assert_eq!(app.mode, Mode::Preview);
