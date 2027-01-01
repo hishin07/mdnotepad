@@ -366,6 +366,12 @@ struct Prefix {
     content_start: usize,
 }
 
+/// Length in bytes of the quote, list and heading marks (and indentation)
+/// at the start of `line`.
+pub(crate) fn block_prefix_len(line: &str) -> usize {
+    parse_prefix(line).content_start
+}
+
 fn parse_prefix(line: &str) -> Prefix {
     let bytes = line.as_bytes();
     let mut i = 0;

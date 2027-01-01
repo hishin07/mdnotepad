@@ -81,6 +81,7 @@ const SLIDER_VALUE_WIDTH: f32 = 52.0;
 /// Height of the zoom slider (egui's default).
 const SLIDER_HEIGHT: f32 = 18.0;
 /// Tooltip of the zoom slider.
+const WHEEL_SLIDER_HINT: &str = "Lines per mouse wheel notch (Auto: as set in Windows)";
 const ZOOM_SLIDER_HINT: &str = "Zoom the whole window (Ctrl+Plus, Ctrl+Minus, Ctrl+0)";
 
 /// Edit menu items, in separator-delimited groups.
@@ -577,6 +578,7 @@ impl RustdownApp {
                 AppCommand::ToggleStatusBar,
             ),
             ("Word wrap", self.word_wrap, AppCommand::ToggleWordWrap),
+            ("Markdown marks", self.show_marks, AppCommand::ToggleMarks),
             (
                 "Spell check",
                 self.spell.enabled,
@@ -661,6 +663,7 @@ impl RustdownApp {
         }
         separator(ui);
         self.zoom_slider(ui);
+        self.wheel_slider(ui);
         separator(ui);
         self.menu_toggle(
             ui,
@@ -717,6 +720,46 @@ impl RustdownApp {
         });
         if let Some(zoom) = zoom {
             self.set_zoom(zoom);
+        }
+    }
+
+    /// Settings → Scroll speed: lines per mouse wheel notch, `Auto` (all
+    /// the way left) for Windows' own setting.
+    fn wheel_slider(&mut self, ui: &mut egui::Ui) {
+        caption(ui, "Scroll speed (lines)");
+        let indent = text_offset(ui);
+        let mut lines = self.wheel_lines;
+        let changed = ui
+            .horizontal(|ui| {
+                ui.add_space(indent);
+                let value = SLIDER_VALUE_WIDTH + ui.spacing().item_spacing.x + MENU_ROW_PADDING_X;
+                let slider_width = (ui.available_width() - value).max(80.0);
+                let spacing = ui.spacing_mut();
+                spacing.interact_size = vec2(SLIDER_VALUE_WIDTH, SLIDER_HEIGHT);
+                spacing.slider_width = slider_width;
+                let range = 0..=crate::preferences::MAX_WHEEL_LINES;
+                let slider = egui::Slider::new(&mut lines, range)
+                    .custom_formatter(|lines, _| {
+                        if lines < 1.0 {
+                            "Auto".to_owned()
+                        } else {
+                            format!("{lines:.0}")
+                        }
+                    })
+                    .custom_parser(|typed| {
+                        if typed.trim().eq_ignore_ascii_case("auto") {
+                            Some(0.0)
+                        } else {
+                            typed.trim().parse().ok()
+                        }
+                    });
+                ui.add(slider).on_hover_text(WHEEL_SLIDER_HINT).changed()
+            })
+            .inner;
+        if changed {
+            self.wheel_lines = lines;
+            self.apply_wheel_lines(ui.ctx());
+            self.save_preferences();
         }
     }
 

@@ -332,6 +332,14 @@ impl RustdownApp {
         let focus_later = self.inject_pending_editor_events(ui.ctx(), editor_id, tab_id);
         let focus_editor = std::mem::take(&mut self.focus_editor) || focus_later;
         let scroll_to_cursor = std::mem::take(&mut self.editor_ops.scroll_to_cursor);
+        let hide_marks = self.marks_hidden();
+        if hide_marks {
+            self.caret_out_of_marks(ui.ctx());
+            if ui.ctx().memory(|memory| memory.has_focus(editor_id)) {
+                self.hidden_mark_keys(ui);
+            }
+        }
+        let scroll_to_caret = std::mem::take(&mut self.editor_ops.scroll_to_caret);
         let cursor_before = egui::TextEdit::load_state(ui.ctx(), editor_id)
             .and_then(|state| state.cursor.char_range());
         // Lists continue themselves: Enter on a list line, before the
@@ -349,13 +357,19 @@ impl RustdownApp {
             }
         }
         let tab = self.tab_mut();
-        // Formatted view: the lines holding the caret show their marks.
+        // Formatted view: the lines holding the caret show their marks
+        // (or, with the marks hidden, only a table or diagram does).
+        let caret_move = crate::hidden_marks_ui::caret_move(ui);
+        let reveal_for = |analysis: &live_format::Analysis, range: CCursorRange| {
+            let (a, b) = (range.primary.index, range.secondary.index);
+            if hide_marks {
+                analysis.block_reveal(a, b)
+            } else {
+                analysis.reveal_for(a, b)
+            }
+        };
         let reveal = formatted.then(|| {
-            cursor_before.and_then(|range| {
-                tab.doc
-                    .formatted_analysis()
-                    .reveal_for(range.primary.index, range.secondary.index)
-            })
+            cursor_before.and_then(|range| reveal_for(tab.doc.formatted_analysis(), range))
         });
         params.view = reveal.map_or(EditorView::Raw, EditorView::Formatted);
         // Spell check: the last check's marks, moved onto this text.
@@ -364,7 +378,8 @@ impl RustdownApp {
             tab.doc.edit_seq
         });
         let (response, menu_char, changed, next_seq, task_toggle, discarded) = {
-            let seq = Cell::new(tab.doc.edit_seq);
+            let seq_before = tab.doc.edit_seq;
+            let seq = Cell::new(seq_before);
             let spelling = &tab.spelling;
             let Document {
                 text,
@@ -482,6 +497,20 @@ impl RustdownApp {
                         egui::style::ScrollAnimation::none(),
                     );
                 }
+                if scroll_to_caret
+                    && !scroll_to_cursor
+                    && let Some(range) = edit.state.cursor.char_range()
+                {
+                    let caret = edit
+                        .galley
+                        .pos_from_cursor(range.primary)
+                        .translate(edit.galley_pos.to_vec2());
+                    ui.scroll_to_rect_animation(
+                        caret.expand(4.0),
+                        None,
+                        egui::style::ScrollAnimation::none(),
+                    );
+                }
                 let pressed = edit.response.clicked()
                     || (edit.response.is_pointer_button_down_on()
                         && ui.input(|i| i.pointer.any_pressed()));
@@ -507,9 +536,25 @@ impl RustdownApp {
                     cursor_before,
                     right_pressed,
                 );
+                // No caret in marks nobody sees.
+                if hide_marks && seq.get() == seq_before {
+                    let range = snapped.unwrap_or(range);
+                    let text = buffer.text.as_str();
+                    let analysis =
+                        document::formatted_analysis(formatted_analysis, seq.get(), text);
+                    let view = crate::hidden_marks::View::new(text, analysis);
+                    snapped = Some(crate::hidden_marks_ui::place_caret(
+                        &view,
+                        text,
+                        range,
+                        cursor_before,
+                        caret_move,
+                    ));
+                }
                 // A click in the hidden marks at the start of a line
                 // (`## `, `> `, `- `) lands before the text after them.
-                if pressed
+                if !hide_marks
+                    && pressed
                     && range.is_empty()
                     && let Some(reveal) = reveal
                 {
@@ -541,7 +586,7 @@ impl RustdownApp {
                     seq.get(),
                     buffer.text.as_str(),
                 );
-                if analysis.reveal_for(range.primary.index, range.secondary.index) != reveal {
+                if reveal_for(analysis, range) != reveal {
                     ui.ctx()
                         .request_discard("formatted view: the caret moved to another line");
                     discarded = true;

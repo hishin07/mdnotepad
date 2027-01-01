@@ -267,7 +267,6 @@ const WHEEL_SCREEN_LINES: u32 = 30;
 /// Scroll `lines` lines of body text per mouse wheel notch (Windows'
 /// setting, `u32::MAX` for a screen) instead of egui's fixed 40 points.
 /// Ctrl+wheel keeps its zoom step.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub fn set_wheel_lines(ctx: &egui::Context, lines: u32) {
     let lines = if lines == u32::MAX {
         WHEEL_SCREEN_LINES

@@ -779,3 +779,165 @@ fn large_file_notice_names_the_limit() {
         "{hover}"
     );
 }
+
+// ── Marks always hidden ─────────────────────────────────────────────────
+
+fn hidden_app(text: &str) -> RustdownApp {
+    let mut app = app_with_text(text);
+    app.show_marks = false;
+    app
+}
+
+/// No mark of the text takes room in the editor.
+fn assert_marks_hidden(app: &mut RustdownApp) {
+    let galley = galley(app);
+    let text = app.tab().doc.text.clone();
+    let hidden = app.tab_mut().doc.formatted_analysis().hidden(&text);
+    assert!(!hidden.is_empty());
+    for range in hidden {
+        for (at, c) in text[range.clone()].char_indices() {
+            if matches!(c, '*' | '#' | '~' | '`' | ']' | '(') {
+                let index = crate::edit_ops::byte_to_char(&text, range.start + at);
+                assert!(glyph_width(&galley, index) < 0.01, "{c} shows in {text:?}");
+            }
+        }
+    }
+}
+
+fn type_text(driver: &mut Driver, app: &mut RustdownApp, typed: &str) {
+    for c in typed.chars() {
+        let _ = driver.frame(app, vec![Event::Text(c.to_string())]);
+        let _ = driver.frame(app, Vec::new());
+    }
+}
+
+#[test]
+fn hidden_marks_stay_hidden_while_writing() {
+    let mut driver = Driver::new();
+    let mut app = hidden_app("# Title\n\nsome **bold** text\n");
+    let _ = place_caret(&mut driver, &mut app, 7);
+    assert_marks_hidden(&mut app);
+    type_text(&mut driver, &mut app, " two");
+    assert_eq!(
+        app.tab().doc.text.as_str(),
+        "# Title two\n\nsome **bold** text\n"
+    );
+    // To the end of the bold word, and on.
+    let bold_end = app.tab().doc.text.find("** text").unwrap_or_default();
+    let _ = place_caret(&mut driver, &mut app, bold_end);
+    type_text(&mut driver, &mut app, " and more");
+    assert!(app.tab().doc.text.contains("**bold and more** text"));
+    assert_marks_hidden(&mut app);
+    for _ in 0.."d and more".len() {
+        let _ = driver.key(&mut app, Key::Backspace);
+    }
+    assert!(
+        app.tab().doc.text.contains("**bol** text"),
+        "{}",
+        app.tab().doc.text
+    );
+    let _ = driver.key(&mut app, Key::Enter);
+    assert!(
+        app.tab().doc.text.contains("**bol**\n text"),
+        "{}",
+        app.tab().doc.text
+    );
+    assert_marks_hidden(&mut app);
+    // Undone step by step, back to the start.
+    for _ in 0..60 {
+        app.execute(AppCommand::Undo, &driver.ctx);
+        let _ = driver.frame(&mut app, Vec::new());
+        let _ = driver.frame(&mut app, Vec::new());
+    }
+    assert!(app.tab().doc.text.contains("some **bold** text"));
+}
+
+#[test]
+fn arrows_and_clicks_stay_out_of_hidden_marks() {
+    let mut driver = Driver::new();
+    let text = "# Title\n- a **b** c\n";
+    let mut app = hidden_app(text);
+    let _ = place_caret(&mut driver, &mut app, 2);
+    let mut stops = Vec::new();
+    for _ in 0..11 {
+        stops.push(caret(&app, &driver.ctx).start);
+        let _ = driver.key(&mut app, Key::ArrowRight);
+    }
+    // T i t l e | (bullet) a, space, b, space, c
+    assert_eq!(stops, [2, 3, 4, 5, 6, 7, 10, 11, 12, 15, 18]);
+    for stop in stops.iter().rev() {
+        let _ = driver.key(&mut app, Key::ArrowLeft);
+        assert_eq!(caret(&app, &driver.ctx).start, *stop);
+    }
+    let _ = driver.key(&mut app, Key::Home);
+    assert_eq!(caret(&app, &driver.ctx), 2..2, "after the `# `");
+    // A click left of the title.
+    let output = driver.frame(&mut app, Vec::new());
+    let origin = galley_pos(&output, text);
+    let _ = driver.click(&mut app, origin + egui::vec2(0.5, 10.0));
+    assert_eq!(caret(&app, &driver.ctx), 2..2);
+    let _ = driver.key(&mut app, Key::Backspace);
+    assert_eq!(app.tab().doc.text.as_str(), "Title\n- a **b** c\n");
+}
+
+#[test]
+fn formatting_commands_work_with_hidden_marks() {
+    use crate::md_commands::MdCommand;
+    let mut driver = Driver::new();
+    let mut app = hidden_app("one two\n");
+    let _ = place_caret(&mut driver, &mut app, 7);
+    app.execute(AppCommand::Format(MdCommand::Bold), &driver.ctx);
+    let _ = driver.frame(&mut app, Vec::new());
+    type_text(&mut driver, &mut app, " x y");
+    assert_eq!(app.tab().doc.text.as_str(), "one two **x y**\n");
+    app.execute(AppCommand::Format(MdCommand::Bold), &driver.ctx);
+    let _ = driver.frame(&mut app, Vec::new());
+    type_text(&mut driver, &mut app, " z");
+    assert_eq!(app.tab().doc.text.as_str(), "one two **x y** z\n");
+
+    app.select_in_editor(&driver.ctx, 0..3);
+    let _ = driver.frame(&mut app, Vec::new());
+    app.execute(AppCommand::Format(MdCommand::Link), &driver.ctx);
+    let dialog = app.link_dialog.as_mut();
+    assert!(dialog.is_some());
+    if let Some(dialog) = dialog {
+        assert_eq!(dialog.label, "one");
+        dialog.address = "https://a.b/c d".to_owned();
+    }
+    let input = driver.input(Vec::new());
+    let _ = driver
+        .ctx
+        .clone()
+        .run(input, |ctx| app.show_link_dialog(ctx));
+    let enter = Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    let input = driver.input(vec![enter]);
+    let _ = driver
+        .ctx
+        .clone()
+        .run(input, |ctx| app.show_link_dialog(ctx));
+    assert!(app.link_dialog.is_none());
+    assert_eq!(
+        app.tab().doc.text.as_str(),
+        "[one](<https://a.b/c d>) two **x y** z\n"
+    );
+}
+
+#[test]
+fn tables_still_show_their_source_around_the_caret() {
+    let mut driver = Driver::new();
+    let text = "**a**\n\n| x | y |\n|---|---|\n| 1 | 2 |\n";
+    let mut app = hidden_app(text);
+    let _ = place_caret(&mut driver, &mut app, 2);
+    assert_eq!(view(&app), Some(EditorView::Formatted(None)));
+    let cell = text.find('1').unwrap_or_default();
+    let _ = place_caret(&mut driver, &mut app, cell);
+    assert_eq!(view(&app), Some(EditorView::Formatted(Some((2, 4)))));
+    type_text(&mut driver, &mut app, "0");
+    assert!(app.tab().doc.text.contains("| 01 | 2 |"));
+}

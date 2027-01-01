@@ -78,6 +78,7 @@ pub(crate) enum AppCommand {
     ToggleLinkedScrolling,
     ToggleStatusBar,
     ToggleWordWrap,
+    ToggleMarks,
     /// View → Spell check.
     ToggleSpellCheck,
     ToggleFormatToolbar,
@@ -316,6 +317,10 @@ impl RustdownApp {
             }
             AppCommand::ToggleWordWrap => {
                 self.word_wrap = !self.word_wrap;
+                self.save_preferences();
+            }
+            AppCommand::ToggleMarks => {
+                self.show_marks = !self.show_marks;
                 self.save_preferences();
             }
             AppCommand::ToggleSpellCheck => self.toggle_spell_check(ctx),

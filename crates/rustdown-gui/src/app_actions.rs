@@ -38,6 +38,8 @@ impl RustdownApp {
             auto_save: prefs.auto_save,
             theme: ui_style::ThemeChoice::from_str_lossy(&prefs.theme).unwrap_or_default(),
             word_wrap: prefs.word_wrap,
+            show_marks: prefs.show_marks,
+            wheel_lines: prefs.wheel_lines.min(preferences::MAX_WHEEL_LINES),
             status_bar_visible: prefs.show_status_bar,
             show_format_toolbar: prefs.show_format_toolbar,
             close_window_with_last_tab: prefs.close_window_with_last_tab,
@@ -295,6 +297,7 @@ impl RustdownApp {
     pub(crate) fn dialog_open(&self) -> bool {
         self.close_prompt.is_some()
             || self.goto_dialog.is_some()
+            || self.link_dialog.is_some()
             || self.quick_open.is_some()
             || self.pending_image.is_some()
             || self.confirm_reset
@@ -510,6 +513,8 @@ impl RustdownApp {
             auto_save: self.auto_save,
             theme: self.theme.as_str().to_owned(),
             word_wrap: self.word_wrap,
+            show_marks: self.show_marks,
+            wheel_lines: self.wheel_lines,
             spell_check: self.spell.enabled,
             show_status_bar: self.status_bar_visible,
             show_format_toolbar: self.show_format_toolbar,

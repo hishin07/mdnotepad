@@ -42,6 +42,8 @@ mod focus_mode;
 mod format;
 mod format_toolbar;
 mod goto_line;
+mod hidden_marks;
+mod hidden_marks_ui;
 mod icons;
 mod line_ending;
 mod list_continue;
@@ -197,6 +199,7 @@ fn main() -> eframe::Result {
             // changes go through `sync_zoom`).
             cc.egui_ctx
                 .options_mut(|options| options.zoom_factor = app.zoom);
+            app.apply_wheel_lines(&cc.egui_ctx);
             let hwnd = windows_integration::style_frameless_window(cc);
             app.windows.set_window(hwnd);
             app.attach_single_instance(inbox, cc);
@@ -333,6 +336,12 @@ struct RustdownApp {
     last_dark_mode: Option<bool>,
     /// View → Word wrap (persisted).
     word_wrap: bool,
+    /// View → Markdown marks: the editor shows them on the caret's line.
+    show_marks: bool,
+    hidden_marks: hidden_marks_ui::HiddenMarksState,
+    link_dialog: Option<hidden_marks_ui::LinkDialog>,
+    /// Settings → Scroll speed: lines per wheel notch, 0 = as Windows.
+    wheel_lines: u32,
     /// View → Status bar (persisted).
     status_bar_visible: bool,
     /// Edit-menu work queued for the editor.
@@ -422,6 +431,10 @@ impl Default for RustdownApp {
             theme: ui_style::ThemeChoice::default(),
             last_dark_mode: None,
             word_wrap: true,
+            show_marks: true,
+            hidden_marks: hidden_marks_ui::HiddenMarksState::default(),
+            link_dialog: None,
+            wheel_lines: 0,
             status_bar_visible: true,
             editor_ops: edit_ops::EditorOps::default(),
             goto_dialog: None,
@@ -642,6 +655,7 @@ impl eframe::App for RustdownApp {
         self.show_content_panels(ctx);
 
         self.show_goto_dialog(ctx);
+        self.show_link_dialog(ctx);
         self.show_close_prompt(ctx);
         self.show_disk_change_dialog(ctx);
         self.show_about_window(ctx);

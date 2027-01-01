@@ -12,6 +12,9 @@ const SETTINGS_FILE: &str = "settings.toml";
 /// Minimum heading count before nav is auto-shown in Preview/SideBySide.
 pub const AUTO_NAV_MIN_HEADINGS: usize = 5;
 
+/// The fastest Settings → Scroll speed, in lines per wheel notch.
+pub const MAX_WHEEL_LINES: u32 = 20;
+
 /// User preferences persisted between sessions.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -33,6 +36,11 @@ pub struct UserPreferences {
     pub theme: String,
     /// View → Word wrap.
     pub word_wrap: bool,
+    /// View → Markdown marks: show them on the line being edited.
+    pub show_marks: bool,
+    /// Settings → Scroll speed: lines per mouse wheel notch, 0 for
+    /// Windows' own setting.
+    pub wheel_lines: u32,
     /// View → Spell check.
     pub spell_check: bool,
     /// View → Status bar.
@@ -73,6 +81,8 @@ impl Default for UserPreferences {
             auto_save: true,
             theme: crate::ui_style::ThemeChoice::default().as_str().to_owned(),
             word_wrap: true,
+            show_marks: false,
+            wheel_lines: 0,
             spell_check: true,
             show_status_bar: true,
             show_format_toolbar: true,

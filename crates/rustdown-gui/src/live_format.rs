@@ -197,6 +197,42 @@ pub struct Analysis {
     tables: Vec<Table>,
     /// Mermaid code blocks, in document order.
     diagrams: Vec<DiagramBlock>,
+    /// Inline formatting, outer spans before the ones inside them.
+    spans: Vec<Span>,
+    /// Fenced code blocks: the lines of the opening and closing fence.
+    fences: Vec<(u32, Option<u32>)>,
+}
+
+/// Kind of an inline [`Span`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpanKind {
+    Strong,
+    Emphasis,
+    Strike,
+    Code,
+    Link,
+    Image,
+}
+
+/// Inline formatting: `outer` with its marks, `content` between them
+/// (bytes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub kind: SpanKind,
+    pub outer: Range<usize>,
+    pub content: Range<usize>,
+}
+
+/// What a line is, for the caret (see [`Analysis::row`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Row {
+    Text,
+    /// A thematic break.
+    Rule,
+    FenceOpen,
+    FenceClose,
+    /// The `===` under a heading.
+    Underline,
 }
 
 /// Lines `first..=last` (indices) shown with their marks: the lines
@@ -260,6 +296,8 @@ pub fn analyze(text: &str) -> Analysis {
         decorations: Vec::new(),
         tables: Vec::with_capacity(found.tables.len()),
         diagrams: Vec::with_capacity(found.diagrams.len()),
+        spans: std::mem::take(&mut found.spans),
+        fences: Vec::new(),
     };
     let (mut quote_depth, mut in_list, mut start_char) = (0i32, 0i32, 0usize);
     let mut marked_before = 0u32;
@@ -277,6 +315,28 @@ pub fn analyze(text: &str) -> Analysis {
             {
                 flags[pos] = flag::INDENT;
                 pos += 1;
+            }
+        }
+        // Spaces just typed at the end of a line (the parser drops them)
+        // must show, or the caret seems stuck.
+        let blanks = bytes[pos..content_end]
+            .iter()
+            .rev()
+            .take_while(|b| matches!(b, b' ' | b'\t'))
+            .count();
+        if blanks < content_end - pos {
+            for flag in &mut flags[content_end - blanks..content_end] {
+                if *flag & (flag::BOX | flag::TABLE | flag::CODE_BLOCK) == 0 {
+                    *flag &= !flag::MARK;
+                }
+            }
+        }
+        // An empty heading (`## `) keeps its marks hidden.
+        if line_is_bare_heading(&bytes[pos..content_end]) {
+            for flag in &mut flags[pos..content_end] {
+                if *flag & flag::HEADING != 0 {
+                    *flag |= flag::MARK;
+                }
             }
         }
         // Line breaks: `\n` is body text (it sizes a following empty
@@ -350,6 +410,16 @@ pub fn analyze(text: &str) -> Analysis {
     }
     decorations.sort_by_key(|placed| placed.char_index);
     analysis.decorations = decorations;
+    for (range, fenced) in &found.code_blocks {
+        if *fenced {
+            let (first, last) = (
+                line_of(range.start),
+                line_of(range.end.saturating_sub(1).max(range.start)),
+            );
+            let close = (last > first && small_line[last]).then_some(last as u32);
+            analysis.fences.push((first as u32, close));
+        }
+    }
     for (block, code) in found.diagrams {
         let line = |byte: usize| line_of(byte) as u32;
         analysis.diagrams.push(DiagramBlock {
@@ -373,6 +443,11 @@ pub fn analyze(text: &str) -> Analysis {
     analysis
 }
 
+/// Only the `#` marks of a heading, without text yet.
+fn line_is_bare_heading(line: &[u8]) -> bool {
+    line.first() == Some(&b'#') && line.iter().all(|b| matches!(b, b'#' | b' ' | b'\t'))
+}
+
 /// Block ranges and decorations collected from the parser events.
 #[derive(Default)]
 struct Found {
@@ -390,6 +465,45 @@ struct Found {
     diagrams: Vec<(Range<usize>, Range<usize>)>,
     /// The Mermaid block being read: its range and its code so far.
     open_diagram: Option<(Range<usize>, Option<Range<usize>>)>,
+    spans: Vec<Span>,
+}
+
+impl Found {
+    /// Note the inline span of `tag` and, for every open one, that its
+    /// content reaches over `range`.
+    fn open_span(&mut self, tag: &Tag<'_>, range: &Range<usize>, open: &mut Vec<Option<usize>>) {
+        self.cover(range, open);
+        let kind = match tag {
+            Tag::Strong => SpanKind::Strong,
+            Tag::Emphasis => SpanKind::Emphasis,
+            Tag::Strikethrough => SpanKind::Strike,
+            Tag::Link { .. } => SpanKind::Link,
+            Tag::Image { .. } => SpanKind::Image,
+            _ => {
+                open.push(None);
+                return;
+            }
+        };
+        open.push(Some(self.spans.len()));
+        // No content yet: after the opening mark, when there is none.
+        let empty = (range.start + 1).min(range.end);
+        self.spans.push(Span {
+            kind,
+            outer: range.clone(),
+            content: empty..empty,
+        });
+    }
+
+    fn cover(&mut self, range: &Range<usize>, open: &[Option<usize>]) {
+        if let Some(Some(index)) = open.last() {
+            let content = &mut self.spans[*index].content;
+            if content.is_empty() {
+                *content = range.clone();
+            } else {
+                content.end = content.end.max(range.end);
+            }
+        }
+    }
 }
 
 /// Walk the `pulldown-cmark` events: an inline container (emphasis, link,
@@ -408,9 +522,41 @@ fn scan_events(text: &str, flags: &mut [u16], found: &mut Found) {
     // Per open list item: index of its bullet in `found.decorations`.
     let mut items: Vec<Option<usize>> = Vec::new();
     let mut list_depth = 0usize;
+    // The innermost open tag's span, if it is an inline one.
+    let mut open: Vec<Option<usize>> = Vec::new();
+    // End of the last text, to find the `\` of an escaped character.
+    let mut text_end = 0usize;
 
     for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
         let range = range.start.min(flags.len())..range.end.min(flags.len());
+        match &event {
+            Event::Start(tag) => found.open_span(tag, &range, &mut open),
+            Event::End(_) => {
+                open.pop();
+            }
+            _ => found.cover(&range, &open),
+        }
+        if let Event::Text(_) = &event {
+            if current & flag::CODE_BLOCK == 0
+                && range.start > text_end
+                && bytes[range.start - 1] == b'\\'
+                && bytes.get(range.start).is_some_and(u8::is_ascii_punctuation)
+            {
+                flags[range.start - 1] = current | flag::MARK;
+            }
+            text_end = range.end;
+        }
+        if let Event::Code(_) = &event {
+            let ticks = bytes[range.clone()]
+                .iter()
+                .take_while(|&&b| b == b'`')
+                .count();
+            found.spans.push(Span {
+                kind: SpanKind::Code,
+                outer: range.clone(),
+                content: range.start + ticks..range.end.saturating_sub(ticks),
+            });
+        }
         match event {
             Event::Start(tag) => {
                 stack.push(current);
@@ -789,6 +935,109 @@ impl Analysis {
         let line = self.lines.get(self.line_of_char(char_index))?;
         let end = (line.start_char + line.prefix_chars) as usize;
         (char_index < end).then_some(end)
+    }
+
+    /// With the marks always hidden: the lines to show all the same, a
+    /// table or Mermaid block holding the whole selection `a`–`b` (char
+    /// indices), whose source is the only way to edit it.
+    #[must_use]
+    pub fn block_reveal(&self, a: usize, b: usize) -> Reveal {
+        let first = self.line_of_char(a.min(b)) as u32;
+        let last = self.line_of_char(a.max(b)) as u32;
+        self.blocks()
+            .find(|&(top, bottom)| top <= first && last <= bottom)
+    }
+
+    /// First and last lines of the tables and Mermaid blocks.
+    fn blocks(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        let tables = self.tables.iter().map(|t| (t.first_line, t.last_line));
+        tables.chain(self.diagrams.iter().map(|d| (d.first_line, d.last_line)))
+    }
+
+    /// Byte ranges of the hidden marks, outside tables and Mermaid blocks;
+    /// marks next to each other are one range.  None crosses a line break.
+    #[must_use]
+    pub fn hidden(&self, text: &str) -> Vec<Range<usize>> {
+        let mut hidden: Vec<Range<usize>> = Vec::new();
+        let blocks: Vec<_> = self.blocks().collect();
+        for index in 0..self.lines.len() {
+            let line = index as u32;
+            if blocks.iter().any(|&(a, b)| a <= line && line <= b) {
+                continue;
+            }
+            for (mut range, flags) in self.line_runs(index) {
+                if text.as_bytes()[range.clone()].ends_with(b"\r") {
+                    range.end -= 1;
+                }
+                if flags & flag::MARK == 0 || range.is_empty() {
+                    continue;
+                }
+                match hidden.last_mut() {
+                    Some(last) if last.end == range.start => last.end = range.end,
+                    _ => hidden.push(range),
+                }
+            }
+        }
+        hidden
+    }
+
+    /// Whether byte `byte` is in a bullet or checkbox.
+    #[must_use]
+    pub fn is_box(&self, byte: usize) -> bool {
+        let run = self.runs.partition_point(|run| run.0 as usize <= byte);
+        run > 0 && self.runs[run - 1].1 & flag::BOX != 0
+    }
+
+    /// The inline formatting, outer spans first.
+    #[must_use]
+    pub fn spans(&self) -> &[Span] {
+        &self.spans
+    }
+
+    /// What the line holding byte `byte` is.
+    #[must_use]
+    pub fn row(&self, byte: usize) -> Row {
+        let index = self.line_of_byte(byte);
+        let line = index as u32;
+        if self.blocks().any(|(a, b)| a <= line && line <= b) {
+            return Row::Text;
+        }
+        for &(open, close) in &self.fences {
+            if open == line {
+                return Row::FenceOpen;
+            }
+            if close == Some(line) {
+                return Row::FenceClose;
+            }
+        }
+        let rule = |placed: &Placed| placed.line == line && placed.decoration == Decoration::Rule;
+        if self.decorations.iter().any(rule) {
+            Row::Rule
+        } else if self.lines.get(index).map(|l| l.spacer) == Some(Spacer::Small) {
+            Row::Underline
+        } else {
+            Row::Text
+        }
+    }
+
+    /// Whether byte `byte` is on a line of a code block.
+    #[must_use]
+    pub fn in_code_block(&self, byte: usize) -> bool {
+        self.lines
+            .get(self.line_of_byte(byte))
+            .is_some_and(|line| line.code)
+    }
+
+    /// The fence lines (start bytes) of the code block that has one of
+    /// them at byte `byte`.
+    #[must_use]
+    pub fn fence_pair(&self, byte: usize) -> Option<(usize, Option<usize>)> {
+        let line = self.line_of_byte(byte) as u32;
+        let start = |line: u32| self.lines[line as usize].start as usize;
+        self.fences
+            .iter()
+            .find(|&&(open, close)| open == line || close == Some(line))
+            .map(|&(open, close)| (start(open), close.map(start)))
     }
 
     /// The Mermaid code blocks.

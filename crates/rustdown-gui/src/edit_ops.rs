@@ -33,6 +33,9 @@ pub(crate) struct EditorOps {
     /// Scroll the caret / selection into view on the next editor render
     /// (after Go to line or Find next moved it).
     pub(crate) scroll_to_cursor: bool,
+    /// Keep the caret in view after an edit made outside the editor (no
+    /// more than needed, as the editor does for its own).
+    pub(crate) scroll_to_caret: bool,
     /// Undo / redo availability while the Edit menu is open.
     undo_cache: Option<UndoCache>,
 }

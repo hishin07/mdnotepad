@@ -171,7 +171,7 @@ impl RustdownApp {
     /// states), so Ctrl+Z / Ctrl+Y undo and redo it like typing.  Does
     /// nothing in Preview mode, where there is no editor.
     pub(crate) fn execute_format(&mut self, cmd: FormatCommand, ctx: &egui::Context) {
-        if !self.format_enabled() {
+        if !self.format_enabled() || self.format_hidden(cmd, ctx) {
             return;
         }
         let tab = self.tab_mut();

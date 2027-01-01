@@ -25,6 +25,7 @@ This repo is **MdNotePad** (`MdNotePad.exe`), a native (non-webview) Notepad-sty
   - `src/bundled/` — embedded demo and verification markdown files
   - `src/nav/panel.rs` / `src/nav/outline.rs` — outline panel and heading extraction
   - `src/live_format.rs` — the editor's default formatted view: Markdown laid out like the preview, syntax marks hidden (near-zero font size) except on the caret's lines, bullets / checkboxes / quote bars / rules / code backgrounds / table grids painted as overlays, table cells lined up into columns with measured leading space (Edit mode); `src/editor.rs` builds and caches the editor galley for it or for the raw view (Raw and Split modes, and Edit for files over 512 KB: one monospace font, one size, one colour)
+  - `src/hidden_marks.rs` — editing with the marks always hidden (the default; View → Markdown marks shows them on the caret's line): caret stops, typing / deleting / Enter next to marks, inline formatting, as pure functions checked by a random-editing test; `src/hidden_marks_ui.rs` hands it the editor's keys and holds the link dialog and the wheel speed
   - `src/format.rs` — `.editorconfig`-aware formatter
   - `src/line_ending.rs` — per-document line-ending style (detected on load, CRLF for new docs on Windows); line breaks added while editing are converted to it
   - `src/disk/{io,sync,watcher}.rs` — file I/O and live reload (per tab); a file changed elsewhere while edited asks Save as / Ignore / Reload (no merging)
