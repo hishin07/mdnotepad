@@ -483,6 +483,7 @@ impl RustdownApp {
             // The text changed under it (a reload).
             return;
         }
+        let sections = crate::links::sections(&self.tab().doc.text);
         let mut submit = false;
         let mut buttons = vec![("OK", Role::Primary)];
         if dialog.existing {
@@ -516,6 +517,26 @@ impl RustdownApp {
                     address.request_focus();
                 }
                 enter |= address.lost_focus();
+                if !sections.is_empty() {
+                    ui.label("Or a section of this document:");
+                    let chosen = sections
+                        .iter()
+                        .find(|(_, name, _)| dialog.address.strip_prefix('#') == Some(name))
+                        .map_or("Choose…", |(title, _, _)| title.as_str());
+                    egui::ComboBox::from_id_salt("link_section")
+                        .width(ui.available_width())
+                        .selected_text(chosen)
+                        .show_ui(ui, |ui| {
+                            for (title, name, _) in &sections {
+                                if ui.selectable_label(false, title).clicked() {
+                                    dialog.address = format!("#{name}");
+                                    if dialog.label.trim().is_empty() {
+                                        dialog.label.clone_from(title);
+                                    }
+                                }
+                            }
+                        });
+                }
                 submit = enter && ui.input(|input| input.key_pressed(Key::Enter));
             },
             &buttons,

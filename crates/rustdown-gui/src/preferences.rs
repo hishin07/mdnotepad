@@ -129,6 +129,17 @@ impl UserPreferences {
         prefs
     }
 
+    /// Settings of a version with the Split and Preview modes and the
+    /// Explorer panel: as if they had never been used.
+    pub(crate) fn leave_removed_features(&mut self) {
+        for mode in [&mut self.mode, &mut self.new_files_mode] {
+            if let Some(chosen) = crate::Mode::from_str_lossy(mode) {
+                chosen.offered().as_str().clone_into(mode);
+            }
+        }
+        self.explorer = crate::explorer::ExplorerPreferences::default();
+    }
+
     /// Persist preferences to the standard config path.
     /// Errors are silently ignored — preferences are best-effort.
     pub fn save(&self) {

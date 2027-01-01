@@ -377,7 +377,7 @@ impl RustdownApp {
             tab.spelling.refresh(&tab.doc.text, tab.doc.edit_seq);
             tab.doc.edit_seq
         });
-        let (response, menu_char, changed, next_seq, task_toggle, discarded) = {
+        let (response, menu_char, changed, next_seq, task_toggle, discarded, under) = {
             let seq_before = tab.doc.edit_seq;
             let seq = Cell::new(seq_before);
             let spelling = &tab.spelling;
@@ -477,6 +477,11 @@ impl RustdownApp {
                         ui.visuals().error_fg_color,
                     );
                 }
+                // The char under the pointer, for links.
+                let under = edit
+                    .response
+                    .hover_pos()
+                    .and_then(|pos| crate::links::char_under(&edit.galley, pos - edit.galley_pos));
                 // A right-click: the char under the pointer, for the menu.
                 let menu_char = if edit.response.secondary_clicked() {
                     edit.response
@@ -520,10 +525,11 @@ impl RustdownApp {
                     pressed,
                     task_toggle,
                     menu_char,
+                    under,
                 )
             });
             tab.editor_scroll_id = Some(output.id);
-            let (response, mut cursor, pressed, task_toggle, menu_char) = output.inner;
+            let (response, mut cursor, pressed, task_toggle, menu_char, under) = output.inner;
             // Keep the caret out of `\r\n` pairs (checked only when it moved).
             let right_pressed = ui.input(|i| i.key_pressed(egui::Key::ArrowRight));
             let mut snapped = None;
@@ -603,6 +609,7 @@ impl RustdownApp {
                 seq.get(),
                 task_toggle,
                 discarded,
+                under,
             )
         };
 
@@ -616,6 +623,9 @@ impl RustdownApp {
         }
         if let Some(byte) = task_toggle {
             self.toggle_task(ui.ctx(), byte);
+        }
+        if !changed {
+            self.link_under_pointer(ui, &response, under);
         }
         self.editor_context_menu(ui.ctx(), &response, menu_char);
     }

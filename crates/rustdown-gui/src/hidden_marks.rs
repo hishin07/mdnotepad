@@ -259,7 +259,7 @@ impl<'a> View<'a> {
     }
 
     /// Where the text of the line holding `pos` starts for the caret.
-    fn content_start(&self, pos: usize) -> usize {
+    pub(crate) fn content_start(&self, pos: usize) -> usize {
         self.zone(pos)
             .map_or_else(|| self.line_start(pos), |zone| zone.end)
     }

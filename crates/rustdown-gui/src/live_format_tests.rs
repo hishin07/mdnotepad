@@ -751,20 +751,15 @@ fn view_menu_lists_the_modes_and_sets_them() {
     let _ = ui.click_text(&mut app, "View");
     let output = ui.settle(&mut app);
     assert!(crate::test_harness::find_text(&output, "Markdown syntax").is_none());
-    let y = ["Raw", "Split", "Preview"]
+    assert!(crate::test_harness::find_text(&output, "Split").is_none());
+    let y = ["Raw", "Status bar"]
         .map(|label| crate::test_harness::find_text(&output, label).map(|rect| rect.center().y));
     assert!(y.iter().all(Option::is_some), "{y:?}");
     assert!(y.windows(2).all(|pair| pair[0] < pair[1]), "{y:?}");
     egui::Popup::close_all(&ui.ctx);
-    for (label, mode) in [
-        ("Raw", Mode::Raw),
-        ("Split", Mode::SideBySide),
-        ("Preview", Mode::Preview),
-    ] {
-        let _ = ui.click_text(&mut app, "View");
-        let _ = ui.click_text(&mut app, label);
-        assert_eq!(app.mode, mode, "{label}");
-    }
+    let _ = ui.click_text(&mut app, "View");
+    let _ = ui.click_text(&mut app, "Raw");
+    assert_eq!(app.mode, Mode::Raw);
 }
 
 #[test]
@@ -1037,4 +1032,35 @@ fn keys_of_one_frame_are_done_in_their_order() {
         let _ = driver.frame(&mut app, Vec::new());
     }
     assert_eq!(app.tab().doc.text.as_str(), "**abcyx** d\n");
+}
+
+#[test]
+fn ctrl_click_on_a_link_goes_to_its_section() {
+    let mut driver = Driver::new();
+    let text = format!("voir [la fin](#fin) ici\n{}## Fin\n", "x\n\n".repeat(80));
+    let mut app = hidden_app(&text);
+    let output = driver.frame(&mut app, Vec::new());
+    let origin = galley_pos(&output, &text);
+    let word = text.find("la fin").unwrap_or_default();
+    let at = galley(&app).pos_from_cursor(egui::text::CCursor::new(word + 1));
+    let pos = origin + at.center().to_vec2();
+    let _ = driver.click(&mut app, pos);
+    assert!(caret(&app, &driver.ctx).start < 20, "a plain click stays");
+    let ctrl = Modifiers::COMMAND;
+    for pressed in [true, false] {
+        let mut input = driver.input(vec![Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: ctrl,
+        }]);
+        input.modifiers = ctrl;
+        let _ = driver.ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| app.show_editor(ui));
+        });
+    }
+    let _ = driver.frame(&mut app, Vec::new());
+    let title = text.find("Fin\n").unwrap_or_default();
+    assert_eq!(caret(&app, &driver.ctx), title..title);
+    assert!(app.tab().nav.pending_scroll.is_some(), "scrolls there");
 }

@@ -20,7 +20,7 @@ use eframe::egui::{
 };
 
 use crate::{
-    AppCommand, BundledDoc, Mode, RustdownApp,
+    AppCommand, Mode, RustdownApp,
     edit_ops::EditAvailability,
     format_toolbar,
     icons::{self, Icon},
@@ -74,6 +74,7 @@ const FORMAT_GROUP_MIN_GAP: f32 = 12.0;
 const SETTINGS_BUTTON_SIZE: egui::Vec2 = vec2(36.0, ROW_CONTROL_HEIGHT);
 /// Id of the settings (gear) button.
 pub(crate) const SETTINGS_BUTTON_ID: &str = "settings_button";
+const OUTLINE_BUTTON_ID: &str = "outline_button";
 /// Width of the settings menu.
 const SETTINGS_MENU_WIDTH: f32 = 320.0;
 /// Least width of the zoom value right of its slider.
@@ -85,7 +86,7 @@ const WHEEL_SLIDER_HINT: &str = "Lines per mouse wheel notch (Auto: as set in Wi
 const ZOOM_SLIDER_HINT: &str = "Zoom the whole window (Ctrl+Plus, Ctrl+Minus, Ctrl+0)";
 
 /// Edit menu items, in separator-delimited groups.
-pub(crate) const EDIT_MENU_GROUPS: [&[(&str, AppCommand)]; 5] = [
+pub(crate) const EDIT_MENU_GROUPS: [&[(&str, AppCommand)]; 4] = [
     &[("Undo", AppCommand::Undo), ("Redo", AppCommand::Redo)],
     &[
         ("Cut", AppCommand::Cut),
@@ -105,18 +106,10 @@ pub(crate) const EDIT_MENU_GROUPS: [&[(&str, AppCommand)]; 5] = [
     &[
         ("Select all", AppCommand::SelectAll),
         ("Insert time/date", AppCommand::InsertTimeDate),
+        (crate::add_lines::LABEL, AppCommand::AddLines),
     ],
-    &[("Format document", AppCommand::FormatDocument)],
 ];
 
-/// Settings-menu items after the Windows integration items.
-pub(crate) const SETTINGS_DOCUMENT_ITEMS: [(&str, AppCommand); 2] = [
-    ("Demo document", AppCommand::OpenBundled(BundledDoc::Demo)),
-    (
-        "Verification document",
-        AppCommand::OpenBundled(BundledDoc::Verification),
-    ),
-];
 /// Settings → New files open in: the caption, and the item for the mode
 /// last chosen.
 const NEW_FILES_CAPTION: &str = "New files open in";
@@ -424,6 +417,7 @@ impl RustdownApp {
                 bar.ui(ui, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.settings_button(ui);
+                        self.outline_button(ui);
                         // Wraps onto a second line only in narrow windows.
                         let layout =
                             egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
@@ -484,7 +478,6 @@ impl RustdownApp {
         self.menu_item(ui, "Open…", AppCommand::OpenDialog);
         self.menu_item(ui, "Quick open…", AppCommand::QuickOpen);
         self.recent_files_menu(ui);
-        self.explorer_file_menu_items(ui);
         self.menu_item(ui, "Save", AppCommand::Save);
         self.menu_item(ui, "Save as…", AppCommand::SaveAs);
         self.menu_item(ui, "Save all", AppCommand::SaveAll);
@@ -594,7 +587,6 @@ impl RustdownApp {
         ] {
             self.menu_toggle(ui, label, checked, cmd);
         }
-        self.explorer_view_menu_items(ui);
         separator(ui);
         self.menu_toggle(
             ui,
@@ -602,12 +594,37 @@ impl RustdownApp {
             self.heading_color_mode,
             AppCommand::ToggleHeadingColors,
         );
-        self.menu_toggle(
-            ui,
-            "Linked scrolling",
-            self.side_by_side_scroll_sync,
-            AppCommand::ToggleLinkedScrolling,
-        );
+    }
+
+    /// The outline's button, left of the gear: the document's sections at
+    /// one click.
+    fn outline_button(&mut self, ui: &mut egui::Ui) {
+        let (_, rect) = ui.allocate_space(SETTINGS_BUTTON_SIZE);
+        let response = ui.interact(rect, egui::Id::new(OUTLINE_BUTTON_ID), Sense::click());
+        register_bar_button(&response);
+        if ui.is_rect_visible(rect) {
+            let visuals = ui.visuals();
+            if self.nav_visible || response.hovered() {
+                let pressed = response.is_pointer_button_down_on();
+                ui.painter()
+                    .rect_filled(rect, 4.0, ui_style::subtle_fill(visuals, pressed));
+            }
+            // Lines indented like headings.
+            let (center, color) = (rect.center(), visuals.text_color());
+            for (dy, indent) in [(-5.0, 0.0), (-1.5, 4.0), (2.0, 4.0), (5.5, 0.0)] {
+                let y = center.y + dy;
+                let x = Rangef::new(center.x - 7.0 + indent, center.x + 7.0);
+                ui.painter().hline(x, y, Stroke::new(1.25, color));
+            }
+        }
+        let hint = Trailing::shortcut_of(ui.ctx(), &AppCommand::ToggleOutline);
+        let hint = match hint {
+            Trailing::Shortcut(keys) => format!("Sections ({keys})"),
+            _ => "Sections".to_owned(),
+        };
+        if response.on_hover_text(hint).clicked() {
+            self.execute(AppCommand::ToggleOutline, ui.ctx());
+        }
     }
 
     /// The gear at the right end of the row and its settings menu.
@@ -673,10 +690,6 @@ impl RustdownApp {
         );
 
         self.windows_help_menu_items(ui);
-        separator(ui);
-        for (label, cmd) in SETTINGS_DOCUMENT_ITEMS {
-            self.menu_item(ui, label, cmd);
-        }
         separator(ui);
         let (label, cmd) = SETTINGS_ABOUT_ITEM;
         self.menu_item(ui, label, cmd);
@@ -1184,7 +1197,7 @@ mod tests {
             ctx.read_response(egui::Id::new(id))
                 .map_or(egui::Rect::NOTHING, |response| response.rect)
         };
-        let group = rect(HEADING_DROPDOWN_ID).union(rect(INSERT_DROPDOWN_ID));
+        let group = rect(HEADING_DROPDOWN_ID).union(rect(format_toolbar::ADD_LINES_ID));
         let gear = rect(SETTINGS_BUTTON_ID);
         let view = output
             .and_then(|output| find_text(&output, "View"))
@@ -1205,9 +1218,9 @@ mod tests {
 
         // Narrower: no longer centred, but clear of the menus and the gear,
         // and still on one row.
-        let (group, gear, view) = menu_row_rects(640.0);
+        let (group, gear, view) = menu_row_rects(720.0);
         let menus_right = view.right() + MENU_TITLE_PADDING_X;
-        assert!(group.center().x > 320.5, "{group:?}");
+        assert!((group.center().x - 360.0).abs() > 0.5, "{group:?}");
         assert!(group.left() >= menus_right + FORMAT_GROUP_MIN_GAP - 1.0);
         assert!(group.right() <= gear.left() - FORMAT_GROUP_MIN_GAP + 0.01);
         assert!((group.center().y - view.center().y).abs() < 2.0, "one row");
@@ -1252,17 +1265,14 @@ mod tests {
                 MdCommand::HorizontalRule,
                 MdCommand::Table,
             ])
-            .map(AppCommand::Format)
-            .chain([AppCommand::FormatDocument]);
+            .map(AppCommand::Format);
         let former_help = [
-            AppCommand::OpenBundled(BundledDoc::Demo),
-            AppCommand::OpenBundled(BundledDoc::Verification),
             AppCommand::Windows(WindowsCommand::RegisterFileTypes),
             AppCommand::Windows(WindowsCommand::UnregisterFileTypes),
             AppCommand::ShowAbout,
         ];
         let former: Vec<AppCommand> = former_format.chain(former_help).collect();
-        assert_eq!(former.len(), 25);
+        assert_eq!(former.len(), 22);
 
         let mut ui = Harness::new();
         let mut app = app_with_text("text");
@@ -1308,7 +1318,6 @@ mod tests {
         let windows_items =
             WINDOWS_MENU_ITEMS.map(|(label, cmd)| (label, AppCommand::Windows(cmd)));
         collect(&mut reachable, &output, &windows_items);
-        collect(&mut reachable, &output, &SETTINGS_DOCUMENT_ITEMS);
         collect(&mut reachable, &output, &[SETTINGS_ABOUT_ITEM]);
 
         for cmd in &former {
@@ -1384,13 +1393,9 @@ mod tests {
         assert!(app.show_about);
         let output = ui.settle(&mut app);
         assert!(
-            find_text(&output, "Demo document").is_none(),
+            find_text(&output, NEW_FILES_CAPTION).is_none(),
             "item closed the menu"
         );
-
-        let _ = open(&mut ui, &mut app, gear);
-        let _ = ui.click_text(&mut app, "Demo document");
-        assert_eq!(app.tab().doc.text.as_str(), BundledDoc::Demo.content());
 
         // No text contrast setting any more.
         let output = open(&mut ui, &mut app, gear);
@@ -1632,7 +1637,7 @@ mod tests {
         let cases = [
             (Opener::Title("File"), ["New tab", "Open…"], false),
             (Opener::Title("Edit"), ["Undo", "Redo"], false),
-            (Opener::Title("View"), ["Raw", "Split"], true),
+            (Opener::Title("View"), ["Edit", "Raw"], true),
             (Opener::ZoomSubmenu, ["Zoom in", "Zoom out"], false),
             (
                 Opener::Button(HEADING_DROPDOWN_ID),
@@ -1650,11 +1655,6 @@ mod tests {
                 true,
             ),
             (Opener::Button(SETTINGS_BUTTON_ID), ["Light", "Dark"], true),
-            (
-                Opener::Button(SETTINGS_BUTTON_ID),
-                ["Demo document", "Verification document"],
-                true,
-            ),
         ];
         for (opener, [a, b], lead) in cases {
             let output = open_popup(&mut ui, &mut app, opener);
@@ -1796,7 +1796,6 @@ mod tests {
             NEW_FILES_LAST_USED,
             "Zoom",
             "Close window with last tab",
-            "Demo document",
             SETTINGS_ABOUT_ITEM.0,
         ] {
             let left = text_box(&output, text).left();
@@ -1819,16 +1818,8 @@ mod tests {
         assert!(rail.is_some(), "no slider");
         let rail = rail.unwrap_or(Rect::NOTHING);
         assert!((rail.left() - column).abs() <= 1.0, "{rail:?}");
-        let demo = AppCommand::OpenBundled(BundledDoc::Demo).shortcut();
-        let keys = demo.map(|shortcut| ui.ctx.format_shortcut(&shortcut));
-        let keys = text_box(&output, keys.as_deref().unwrap_or_default());
         let value = text_box(&output, "100 %");
         assert!(value.left() > rail.right(), "{value:?}");
-        assert!(value.right() <= keys.right() + 0.5, "{value:?} {keys:?}");
-        assert!(
-            value.right() >= keys.right() - SLIDER_VALUE_WIDTH,
-            "{value:?}"
-        );
         // The slider's row is as tall as the items, under its caption.
         let slider_row = caption.center().y + f32::midpoint(MENU_CAPTION_HEIGHT, MENU_ROW_HEIGHT);
         assert!((rail.center().y - slider_row).abs() <= 1.0, "{rail:?}");

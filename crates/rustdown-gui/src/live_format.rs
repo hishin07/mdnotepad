@@ -975,6 +975,16 @@ impl Analysis {
         tables.chain(self.diagrams.iter().map(|d| (d.first_line, d.last_line)))
     }
 
+    /// A byte on the last line of the table or Mermaid block byte `byte` is
+    /// in.
+    #[must_use]
+    pub fn block_end(&self, byte: usize) -> Option<usize> {
+        let line = self.line_of_byte(byte) as u32;
+        self.blocks()
+            .find(|&(top, bottom)| top <= line && line <= bottom)
+            .map(|(_, bottom)| self.lines[bottom as usize].start as usize)
+    }
+
     /// Byte ranges of the hidden marks, outside tables and Mermaid blocks;
     /// marks next to each other are one range.  None crosses a line break.
     #[must_use]

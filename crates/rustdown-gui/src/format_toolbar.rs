@@ -132,6 +132,8 @@ pub(crate) const HEADING_DROPDOWN_ID: &str = "format_heading";
 pub(crate) const LIST_DROPDOWN_ID: &str = "format_lists";
 pub(crate) const INSERT_DROPDOWN_ID: &str = "format_insert";
 
+pub(crate) const ADD_LINES_ID: &str = "add_lines_button";
+
 const BUTTON_SIZE: egui::Vec2 = vec2(30.0, ROW_CONTROL_HEIGHT);
 /// Width of the heading dropdown: Notepad's.
 const HEADING_DROPDOWN_WIDTH: f32 = 108.0;
@@ -143,12 +145,13 @@ const DROPDOWN_PADDING_X: f32 = 11.0;
 const CHEVRON_INSET: f32 = DROPDOWN_PADDING_X + 4.0;
 /// Space between the controls.
 pub(crate) const CONTROL_GAP: f32 = 2.0;
-const PREVIEW_HINT: &str = "Switch to Edit, Raw or Split to format text";
+const PREVIEW_HINT: &str = "Switch to Edit or Raw to format text";
 
 /// Width of the formatting controls laid out with [`CONTROL_GAP`] between
 /// them (the menu row centres them).
 pub(crate) fn controls_width() -> f32 {
-    let buttons = INLINE_COMMANDS.len() as f32;
+    // The inline buttons and Add lines.
+    let buttons = INLINE_COMMANDS.len() as f32 + 1.0;
     let gaps = buttons + 2.0;
     let fixed = 2.0f32.mul_add(ICON_DROPDOWN_WIDTH, HEADING_DROPDOWN_WIDTH);
     buttons.mul_add(BUTTON_SIZE.x, gaps.mul_add(CONTROL_GAP, fixed))
@@ -230,6 +233,7 @@ impl RustdownApp {
             Some(0)
         };
         let mut clicked = None;
+        let mut add_lines = false;
         ui.add_enabled_ui(enabled, |ui| {
             heading_dropdown(ui, heading_level, &mut clicked);
             let bullets = |painter: &Painter, rect: Rect, color: Color32| {
@@ -262,7 +266,11 @@ impl RustdownApp {
                 &INSERT_COMMANDS,
                 &mut clicked,
             );
+            add_lines = add_lines_button(ui).clicked();
         });
+        if add_lines {
+            self.execute(AppCommand::AddLines, ui.ctx());
+        }
         if let Some(cmd) = clicked {
             self.execute(AppCommand::Format(cmd), ui.ctx());
         }
@@ -424,6 +432,48 @@ fn tool_button(ui: &mut egui::Ui, cmd: MdCommand) -> egui::Response {
         .on_disabled_hover_ui(|ui| {
             ui.label(format!("{}. {PREVIEW_HINT}", command_label(cmd)));
         })
+}
+
+/// The button of Edit → Add 30 lines: lines, and an arrow down.
+fn add_lines_button(ui: &mut egui::Ui) -> egui::Response {
+    let enabled = ui.is_enabled();
+    let (_, rect) = ui.allocate_space(BUTTON_SIZE);
+    let response = ui.interact(rect, egui::Id::new(ADD_LINES_ID), egui::Sense::click());
+    menu::register_bar_button(&response);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, crate::add_lines::LABEL)
+    });
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.visuals();
+        let painter = ui.painter();
+        if enabled && (response.hovered() || response.has_focus()) {
+            let pressed = response.is_pointer_button_down_on();
+            painter.rect_filled(rect, 4.0, ui_style::subtle_fill(visuals, pressed));
+        }
+        let center = rect
+            .center()
+            .round_to_pixel_center(painter.pixels_per_point());
+        let stroke = Stroke::new(1.25, visuals.text_color());
+        for dy in [-5.0, 0.0, 5.0] {
+            let y = center.y + dy;
+            painter.hline(center.x - 7.0..=center.x + 0.5, y, stroke);
+        }
+        let x = center.x + 5.0;
+        painter.vline(x, center.y - 5.5..=center.y + 5.0, stroke);
+        for dx in [-2.5, 2.5] {
+            let tip = pos2(x, center.y + 5.5);
+            painter.line_segment([pos2(x + dx, center.y + 2.5), tip], stroke);
+        }
+    }
+    let hint = match AppCommand::AddLines.shortcut() {
+        Some(shortcut) => format!(
+            "{} ({})",
+            crate::add_lines::LABEL,
+            ui.ctx().format_shortcut(&shortcut)
+        ),
+        None => crate::add_lines::LABEL.to_owned(),
+    };
+    response.on_hover_text(hint)
 }
 
 /// The icon-font glyph of `cmd`, for the commands Notepad has icons for.
@@ -865,7 +915,7 @@ mod tests {
         let wide = row_height(1024.0);
         assert!((32.0..42.0).contains(&wide), "menu row height {wide}");
         // Everything fits on one line in a small window.
-        let small = row_height(640.0);
+        let small = row_height(720.0);
         assert!((small - wide).abs() < 0.5, "{small} vs {wide}");
         let narrow = row_height(320.0);
         assert!(

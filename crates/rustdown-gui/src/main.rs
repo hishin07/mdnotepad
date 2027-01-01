@@ -14,6 +14,7 @@ use std::{
 use eframe::egui;
 
 mod about;
+mod add_lines;
 mod app_actions;
 mod app_identity;
 mod app_panels;
@@ -46,6 +47,7 @@ mod hidden_marks;
 mod hidden_marks_ui;
 mod icons;
 mod line_ending;
+mod links;
 mod list_continue;
 mod live_format;
 #[cfg(test)]
@@ -341,6 +343,8 @@ struct RustdownApp {
     hidden_marks: hidden_marks_ui::HiddenMarksState,
     /// Keys for the editor's next frame (see `hidden_mark_keys`).
     waiting_keys: Vec<egui::Event>,
+    /// The link right-clicked: its char and address.
+    link_menu: Option<(usize, String)>,
     link_dialog: Option<hidden_marks_ui::LinkDialog>,
     /// Settings → Scroll speed: lines per wheel notch, 0 = as Windows.
     wheel_lines: u32,
@@ -436,6 +440,7 @@ impl Default for RustdownApp {
             show_marks: true,
             hidden_marks: hidden_marks_ui::HiddenMarksState::default(),
             waiting_keys: Vec::new(),
+            link_menu: None,
             link_dialog: None,
             wheel_lines: 0,
             status_bar_visible: true,
@@ -508,7 +513,20 @@ enum SideBySideScrollSource {
 
 impl Mode {
     /// Every mode, in switch / menu / Ctrl+Enter order.
-    const ALL: [Self; 4] = [Self::Edit, Self::Raw, Self::SideBySide, Self::Preview];
+    ///
+    /// Split and Preview (`-s`, `-p`) are not offered: Edit shows the text
+    /// as they do.
+    const ALL: [Self; 2] = [Self::Edit, Self::Raw];
+
+    /// The mode to use for one chosen in a version that offered it.
+    #[must_use]
+    fn offered(self) -> Self {
+        if Self::ALL.contains(&self) {
+            self
+        } else {
+            Self::Edit
+        }
+    }
 
     /// Returns `true` when this mode renders the code editor.
     #[must_use]
@@ -516,14 +534,12 @@ impl Mode {
         !matches!(self, Self::Preview)
     }
 
-    /// The next mode for Ctrl+Enter: Edit, Raw, Split, Preview, Edit, ...
+    /// The next mode for Ctrl+Enter.
     #[must_use]
     const fn cycle(self) -> Self {
         match self {
             Self::Edit => Self::Raw,
-            Self::Raw => Self::SideBySide,
-            Self::SideBySide => Self::Preview,
-            Self::Preview => Self::Edit,
+            Self::Raw | Self::SideBySide | Self::Preview => Self::Edit,
         }
     }
 
@@ -572,6 +588,7 @@ impl Mode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // no longer offered
 enum BundledDoc {
     Demo,
     Verification,

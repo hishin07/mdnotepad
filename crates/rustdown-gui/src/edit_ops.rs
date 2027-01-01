@@ -72,6 +72,7 @@ impl EditAvailability {
             AppCommand::Paste
             | AppCommand::PasteImage
             | AppCommand::InsertTimeDate
+            | AppCommand::AddLines
             | AppCommand::GoToLine => self.editor,
             AppCommand::SelectAll | AppCommand::FindNext | AppCommand::FindPrevious => {
                 self.editor && self.text

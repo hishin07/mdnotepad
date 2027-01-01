@@ -588,6 +588,7 @@ impl RustdownApp {
             let text = self.tab().doc.text.clone();
             let byte = crate::edit_ops::char_to_byte(&text, index);
             self.table_menu = crate::table_edit::find(&text, byte).map(|table| (byte, table));
+            self.link_menu = self.link_address_at(index).map(|address| (index, address));
         }
         let table_menu = self.table_menu.clone();
         let mut table_op = None;
@@ -596,8 +597,22 @@ impl RustdownApp {
             .as_ref()
             .and_then(|target| self.spell.suggestions.get(&target.word).cloned());
         let mut chosen = None;
+        let link_menu = self.link_menu.clone();
         menu::context_menu(response, |ui| {
             menu::hide_lead_column(ui);
+            if let Some((index, address)) = &link_menu {
+                if menu::plain_row(ui, "Open link", menu::Mark::None) {
+                    self.open_link(ctx, address);
+                }
+                if menu::plain_row(ui, "Edit link…", menu::Mark::None) {
+                    self.select_in_editor(ctx, *index..*index);
+                    self.open_link_dialog(ctx);
+                }
+                if menu::plain_row(ui, "Copy address", menu::Mark::None) {
+                    ctx.copy_text(address.clone());
+                }
+                menu::separator(ui);
+            }
             if let Some(target) = &target {
                 if target.repeated {
                     if menu::plain_row(ui, "Delete repeated word", menu::Mark::None) {

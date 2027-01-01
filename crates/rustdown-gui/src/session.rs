@@ -125,7 +125,7 @@ fn read_session(dir: &Path, default_mode: Mode) -> (Vec<Tab>, usize) {
             .unsaved
             .as_deref()
             .and_then(|name| fs::read_to_string(dir.join(name)).ok());
-        let mode = Mode::from_str_lossy(&entry.mode).unwrap_or(default_mode);
+        let mode = Mode::from_str_lossy(&entry.mode).map_or(default_mode, Mode::offered);
         let Some(mut tab) = restore_tab(entry, unsaved) else {
             continue;
         };
@@ -303,7 +303,7 @@ mod tests {
         let mut edited = Tab::from_path(file.clone()).unwrap_or_default();
         edited.doc.text = Arc::new("on disk\nand typed\n".to_owned());
         edited.note_text_changed(false);
-        edited.mode = Mode::Preview;
+        edited.mode = Mode::Raw;
         let tabs = vec![untitled(""), untitled("draft"), edited];
         let session = dir.join("session");
         assert!(write_session(&session, &tabs, 2).is_ok());
@@ -318,7 +318,7 @@ mod tests {
         assert!(app.tabs[1].error.is_none());
         assert_eq!(app.active, 1, "the active tab is active again");
         assert_eq!(app.tabs[0].mode, Mode::Edit);
-        assert_eq!(app.mode, Mode::Preview, "in its own mode");
+        assert_eq!(app.mode, Mode::Raw, "in its own mode");
 
         // A session from before tabs had modes: the mode given.
         let old = dir.join("old");

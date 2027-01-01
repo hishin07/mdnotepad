@@ -12,12 +12,11 @@ use std::{
     time::Instant,
 };
 
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
+use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     RustdownApp,
-    commands::AppCommand,
     explorer_fs::{
         check_text_file, create_untitled_markdown, display_path, normalize_root,
         reveal_in_file_explorer,
@@ -39,6 +38,7 @@ pub(crate) enum ExplorerCommand {
     /// File → Close folder.
     CloseFolder,
     /// View → Explorer.
+    #[allow(dead_code)] // no longer offered
     TogglePanel,
     /// Show every file, not just Markdown.
     ToggleShowAllFiles,
@@ -55,14 +55,6 @@ pub(crate) enum ExplorerCommand {
     RevealInFileExplorer(PathBuf),
     /// Re-read one folder.
     RefreshFolder(PathBuf),
-}
-
-/// Key bindings for [`ExplorerCommand`]; merged into `commands::shortcut_table`.
-pub(crate) fn explorer_shortcuts() -> Vec<(KeyboardShortcut, AppCommand)> {
-    vec![(
-        KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::E),
-        AppCommand::Explorer(ExplorerCommand::TogglePanel),
-    )]
 }
 
 /// Explorer settings persisted in `settings.toml` (`[explorer]` table).
@@ -306,39 +298,6 @@ impl RustdownApp {
         }
     }
 
-    /// File menu: "Open folder…" and "Close folder".
-    pub(crate) fn explorer_file_menu_items(&mut self, ui: &mut egui::Ui) {
-        self.menu_item(
-            ui,
-            "Open folder…",
-            AppCommand::Explorer(ExplorerCommand::OpenFolderDialog),
-        );
-        let has_folder = self.explorer.tree.is_some();
-        ui.add_enabled_ui(has_folder, |ui| {
-            self.menu_item(
-                ui,
-                "Close folder",
-                AppCommand::Explorer(ExplorerCommand::CloseFolder),
-            );
-        });
-    }
-
-    /// View menu: the panel toggle and the "show all files" filter.
-    pub(crate) fn explorer_view_menu_items(&mut self, ui: &mut egui::Ui) {
-        self.menu_toggle(
-            ui,
-            "Explorer",
-            self.show_explorer,
-            AppCommand::Explorer(ExplorerCommand::TogglePanel),
-        );
-        self.menu_toggle(
-            ui,
-            "Show all files in Explorer",
-            self.explorer.show_all_files,
-            AppCommand::Explorer(ExplorerCommand::ToggleShowAllFiles),
-        );
-    }
-
     /// The left side panel, shown while `show_explorer` is set.
     pub(crate) fn show_explorer_panel(&mut self, ctx: &egui::Context) {
         self.poll_explorer(ctx);
@@ -407,16 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_toggles_the_panel() {
-        let cmd = AppCommand::Explorer(ExplorerCommand::TogglePanel);
-        let shortcut = cmd.shortcut();
-        assert_eq!(
-            shortcut,
-            Some(KeyboardShortcut::new(
-                Modifiers::COMMAND.plus(Modifiers::SHIFT),
-                Key::E
-            ))
-        );
+    fn the_command_toggles_the_panel() {
         let mut app = RustdownApp::default();
         assert!(!app.show_explorer);
         run(&mut app, ExplorerCommand::TogglePanel);

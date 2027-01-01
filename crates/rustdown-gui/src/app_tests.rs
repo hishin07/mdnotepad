@@ -460,14 +460,13 @@ fn mode_transitions_icons_and_uses_editor() {
     // Ctrl+Enter cycles Edit → Raw → Split → Preview → Edit, the order of
     // the status-bar switch and the View menu.
     assert_eq!(Mode::Edit.cycle(), Mode::Raw);
-    assert_eq!(Mode::Raw.cycle(), Mode::SideBySide);
-    assert_eq!(Mode::SideBySide.cycle(), Mode::Preview);
+    assert_eq!(Mode::Raw.cycle(), Mode::Edit);
     assert_eq!(Mode::Preview.cycle(), Mode::Edit);
     for pair in Mode::ALL.windows(2) {
         assert_eq!(pair[0].cycle(), pair[1]);
     }
     let labels = Mode::ALL.map(Mode::short_label);
-    assert_eq!(labels, ["Edit", "Raw", "Split", "Preview"]);
+    assert_eq!(labels, ["Edit", "Raw"]);
     for mode in Mode::ALL {
         assert!(mode.tooltip().starts_with(mode.short_label()), "{mode:?}");
         // Persisted names round-trip.

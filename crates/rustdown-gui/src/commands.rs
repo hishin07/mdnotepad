@@ -63,6 +63,7 @@ pub(crate) enum AppCommand {
     CloseSearch,
     /// Show the "Go to line" dialog.
     GoToLine,
+    #[allow(dead_code)] // no longer offered; kept close to upstream
     FormatDocument,
 
     // ── View ──
@@ -75,10 +76,13 @@ pub(crate) enum AppCommand {
     ZoomOut,
     ZoomReset,
     ToggleHeadingColors,
+    #[allow(dead_code)] // no longer offered
     ToggleLinkedScrolling,
     ToggleStatusBar,
     ToggleWordWrap,
     ToggleMarks,
+    /// Edit → Add 30 lines, and its toolbar button.
+    AddLines,
     /// View → Spell check.
     ToggleSpellCheck,
     ToggleFormatToolbar,
@@ -108,6 +112,7 @@ pub(crate) enum AppCommand {
     ToggleMaximizeWindow,
 
     // ── Settings menu (gear) ──
+    #[allow(dead_code)] // no longer offered
     OpenBundled(BundledDoc),
     ShowAbout,
 
@@ -115,6 +120,7 @@ pub(crate) enum AppCommand {
     /// Markdown formatting (`format_toolbar.rs`).
     Format(FormatCommand),
     /// Folder tree (`explorer.rs`).
+    #[allow(dead_code)] // no longer offered
     Explorer(ExplorerCommand),
     /// Windows shell integration (`windows_integration.rs`).
     Windows(WindowsCommand),
@@ -140,7 +146,6 @@ fn bound_shortcuts() -> Vec<(KeyboardShortcut, AppCommand)> {
     core_shortcuts()
         .into_iter()
         .chain(crate::format_toolbar::format_shortcuts())
-        .chain(crate::explorer::explorer_shortcuts())
         .chain(crate::windows_integration::windows_shortcuts())
         .collect()
 }
@@ -155,7 +160,7 @@ fn modifier_count(modifiers: Modifiers) -> u8 {
 ///
 /// Ctrl+B / Ctrl+I / Ctrl+K / Ctrl+E / Ctrl+1–6 and Ctrl+Shift+letters are
 /// left free for the formatting group.
-const fn core_shortcuts() -> [(KeyboardShortcut, AppCommand); 29] {
+const fn core_shortcuts() -> [(KeyboardShortcut, AppCommand); 27] {
     let key = KeyboardShortcut::new;
     [
         (key(CMD_SHIFT, Key::S), AppCommand::SaveAs),
@@ -165,15 +170,7 @@ const fn core_shortcuts() -> [(KeyboardShortcut, AppCommand); 29] {
         // Notepad's Ctrl+H comes first so menus show it; Ctrl+Shift+F stays.
         (key(CMD, Key::H), AppCommand::Replace),
         (key(CMD_SHIFT, Key::F), AppCommand::Replace),
-        (key(CMD_ALT, Key::F), AppCommand::FormatDocument),
-        (
-            key(CMD_SHIFT, Key::F11),
-            AppCommand::OpenBundled(BundledDoc::Demo),
-        ),
-        (
-            key(CMD_SHIFT, Key::F12),
-            AppCommand::OpenBundled(BundledDoc::Verification),
-        ),
+        (key(CMD_SHIFT, Key::Enter), AppCommand::AddLines),
         (key(Modifiers::SHIFT, Key::F3), AppCommand::FindPrevious),
         (key(CMD, Key::N), AppCommand::NewTab),
         (key(CMD, Key::T), AppCommand::NewTab),
@@ -319,6 +316,7 @@ impl RustdownApp {
                 self.word_wrap = !self.word_wrap;
                 self.save_preferences();
             }
+            AppCommand::AddLines => self.add_lines(ctx),
             AppCommand::ToggleMarks => {
                 self.show_marks = !self.show_marks;
                 self.save_preferences();

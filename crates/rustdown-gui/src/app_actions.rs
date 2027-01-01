@@ -18,7 +18,9 @@ pub(crate) const TITLE_SUFFIX: &str = concat!(" - ", crate::app_identity::app_na
 
 impl RustdownApp {
     pub(crate) fn from_launch_options(options: LaunchOptions) -> Self {
-        Self::from_launch_options_and_preferences(options, &preferences::UserPreferences::load())
+        let mut prefs = preferences::UserPreferences::load();
+        prefs.leave_removed_features();
+        Self::from_launch_options_and_preferences(options, &prefs)
     }
 
     /// The app for `options`, with the settings in `prefs`.
