@@ -1,5 +1,4 @@
 use super::super::analyze;
-use super::*;
 
 /// Copy what is between `«` and `»`: (plain, Markdown).
 fn copy(marked: &str) -> (String, String) {

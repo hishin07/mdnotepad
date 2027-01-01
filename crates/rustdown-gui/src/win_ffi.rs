@@ -634,3 +634,33 @@ pub(crate) fn error_box(title: &str, text: &str) {
         )
     };
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The real clipboard (no other test touches it).
+    #[test]
+    fn the_clipboard_keeps_our_markdown_until_something_else_is_copied() -> io::Result<()> {
+        let text = || {
+            let _open = OpenedClipboard::open()?;
+            let bytes = clipboard_bytes(u32::from(CF_UNICODETEXT))?;
+            let units: Vec<u16> = bytes
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .take_while(|&unit| unit != 0)
+                .collect();
+            String::from_utf16(&units).ok()
+        };
+        set_clipboard("été\r\n☑ gras", None, Some("été\r\n- [x] **gras**"))?;
+        assert_eq!(text().as_deref(), Some("été\r\n☑ gras"));
+        assert_eq!(
+            clipboard_markdown().as_deref(),
+            Some("été\r\n- [x] **gras**")
+        );
+        set_clipboard("autre", Some("<b>autre</b>"), None)?;
+        assert_eq!(text().as_deref(), Some("autre"));
+        assert_eq!(clipboard_markdown(), None);
+        Ok(())
+    }
+}

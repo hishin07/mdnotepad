@@ -173,7 +173,7 @@ impl RustdownApp {
                 .formatted_analysis()
                 .copied(&text, &select)
         };
-        let markdown = copied.markdown.as_deref().unwrap_or(&text[select]);
+        let markdown = copied.markdown.as_deref().unwrap_or_else(|| &text[select]);
         let html = crate::md::clipboard_html(&crate::md::to_html(markdown));
         match self.put_on_clipboard(ctx, copied, Some(&html)) {
             Ok(()) => self.notify(ctx, tr("Copied as formatted text.")),
