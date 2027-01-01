@@ -75,13 +75,13 @@ pub(crate) const fn command_label(cmd: MdCommand) -> &'static str {
         MdCommand::Strikethrough => "Strikethrough",
         MdCommand::InlineCode => "Inline code",
         MdCommand::Link => "Link",
-        MdCommand::Heading(1) => "Heading 1",
-        MdCommand::Heading(2) => "Heading 2",
-        MdCommand::Heading(3) => "Heading 3",
-        MdCommand::Heading(4) => "Heading 4",
-        MdCommand::Heading(5) => "Heading 5",
-        MdCommand::Heading(_) => "Heading 6",
-        MdCommand::Paragraph => "Paragraph",
+        MdCommand::Heading(1) => "Titre",
+        MdCommand::Heading(2) => "Sous-titre",
+        MdCommand::Heading(3) => "Rubrique",
+        MdCommand::Heading(4) => "Sous-rubrique",
+        MdCommand::Heading(5) => "Section",
+        MdCommand::Heading(_) => "Sous-section",
+        MdCommand::Paragraph => "Corps",
         MdCommand::BulletList => "Bulleted list",
         MdCommand::NumberedList => "Numbered list",
         MdCommand::TaskList => "Task list",
@@ -100,31 +100,32 @@ pub(crate) const LIST_COMMANDS: [MdCommand; 3] = [
 ];
 
 /// The buttons between the dropdowns.
-pub(crate) const INLINE_COMMANDS: [MdCommand; 5] = [
+pub(crate) const INLINE_COMMANDS: [MdCommand; 6] = [
     MdCommand::Bold,
     MdCommand::Italic,
     MdCommand::Strikethrough,
-    MdCommand::InlineCode,
     MdCommand::Link,
-];
-
-/// Insert dropdown entries.
-pub(crate) const INSERT_COMMANDS: [MdCommand; 4] = [
-    MdCommand::Table,
-    MdCommand::CodeBlock,
     MdCommand::Blockquote,
     MdCommand::HorizontalRule,
 ];
 
-/// Heading dropdown entries, Paragraph first.
+/// Insert dropdown entries.
+pub(crate) const INSERT_COMMANDS: [MdCommand; 3] = [
+    MdCommand::Table,
+    MdCommand::InlineCode,
+    MdCommand::CodeBlock,
+];
+
+/// Style dropdown entries, as Windows' Notepad has them: the body text
+/// last.
 pub(crate) const HEADING_COMMANDS: [MdCommand; 7] = [
-    MdCommand::Paragraph,
     MdCommand::Heading(1),
     MdCommand::Heading(2),
     MdCommand::Heading(3),
     MdCommand::Heading(4),
     MdCommand::Heading(5),
     MdCommand::Heading(6),
+    MdCommand::Paragraph,
 ];
 
 /// Ids of the dropdown buttons.
@@ -135,8 +136,8 @@ pub(crate) const INSERT_DROPDOWN_ID: &str = "format_insert";
 pub(crate) const ADD_LINES_ID: &str = "add_lines_button";
 
 const BUTTON_SIZE: egui::Vec2 = vec2(30.0, ROW_CONTROL_HEIGHT);
-/// Width of the heading dropdown: Notepad's.
-const HEADING_DROPDOWN_WIDTH: f32 = 108.0;
+/// Width of the style dropdown: its longest name.
+const HEADING_DROPDOWN_WIDTH: f32 = 128.0;
 /// Icon dropdowns as in Notepad: padding, a 16 icon, a gap, the chevron
 /// (8 wide) and padding.
 const ICON_DROPDOWN_WIDTH: f32 = 55.0;
@@ -334,7 +335,7 @@ fn heading_dropdown(ui: &mut egui::Ui, level: Option<u8>, clicked: &mut Option<M
     let selected = HEADING_COMMANDS
         .into_iter()
         .find(|&cmd| current(cmd))
-        .map_or("Mixed", command_label);
+        .map_or("Mixte", command_label);
     let font = egui::TextStyle::Button.resolve(ui.style());
     let label = |painter: &Painter, rect: Rect, color: Color32| {
         let pos = pos2(rect.left() + DROPDOWN_PADDING_X, rect.center().y);
@@ -347,14 +348,12 @@ fn heading_dropdown(ui: &mut egui::Ui, level: Option<u8>, clicked: &mut Option<M
         "Heading",
         label,
     )
-    .on_hover_text("Paragraph or heading level")
+    .on_hover_text("Style")
     .on_disabled_hover_text(PREVIEW_HINT);
     menu::popup_menu(&response).show(|ui| {
         menu::slide_in(ui);
         for cmd in HEADING_COMMANDS {
-            let shortcut = Trailing::shortcut_of(ui.ctx(), &AppCommand::Format(cmd));
-            let mark = Mark::Radio(current(cmd));
-            let row = menu_row(ui, command_label(cmd), mark, &shortcut, true);
+            let row = style_row(ui, cmd, current(cmd));
             // Picking the style the lines already have changes nothing
             // (running it would toggle the heading off).
             if row.clicked() && !current(cmd) {
@@ -362,6 +361,57 @@ fn heading_dropdown(ui: &mut egui::Ui, level: Option<u8>, clicked: &mut Option<M
             }
         }
     });
+}
+
+/// An item of the style dropdown: its name in the size it gives, with
+/// Notepad's bar at the current one.
+fn style_row(ui: &mut egui::Ui, cmd: MdCommand, current: bool) -> egui::Response {
+    const PADDING: f32 = 16.0;
+    let body = egui::TextStyle::Button.resolve(ui.style());
+    let scale = match cmd {
+        MdCommand::Heading(level) => {
+            crate::md::HEADING_FONT_SCALES[usize::from(level.clamp(1, 6)) - 1]
+        }
+        _ => 1.0,
+    };
+    let font = FontId::new(body.size * scale, body.family.clone());
+    let keys = match Trailing::shortcut_of(ui.ctx(), &AppCommand::Format(cmd)) {
+        Trailing::Shortcut(keys) => keys,
+        _ => String::new(),
+    };
+    let painter = ui.painter();
+    let name = painter.layout_no_wrap(command_label(cmd).to_owned(), font, Color32::PLACEHOLDER);
+    let keys = painter.layout_no_wrap(keys, body, Color32::PLACEHOLDER);
+    let size = vec2(
+        PADDING.mul_add(4.0, name.size().x + keys.size().x),
+        name.size().y + 12.0,
+    );
+    let response = ui.allocate_response(size, egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, command_label(cmd))
+    });
+    let rect = response.rect;
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.visuals();
+        let painter = ui.painter();
+        if current || response.hovered() || response.has_focus() {
+            let pressed = response.is_pointer_button_down_on();
+            painter.rect_filled(rect, 4.0, ui_style::subtle_fill(visuals, pressed));
+        }
+        if current {
+            let bar =
+                Rect::from_center_size(pos2(rect.left() + 1.5, rect.center().y), vec2(3.0, 16.0));
+            painter.rect_filled(bar, 1.5, visuals.selection.bg_fill);
+        }
+        let at = |x: f32, height: f32| {
+            pos2(x, rect.center().y - height / 2.0).round_to_pixels(ui.pixels_per_point())
+        };
+        let name_pos = at(rect.left() + PADDING, name.size().y);
+        painter.galley(name_pos, name, visuals.text_color());
+        let keys_pos = at(rect.right() - PADDING - keys.size().x, keys.size().y);
+        painter.galley(keys_pos, keys, visuals.weak_text_color());
+    }
+    response
 }
 
 /// An icon dropdown (lists, insert) whose items show their icons.
@@ -915,7 +965,7 @@ mod tests {
         let wide = row_height(1024.0);
         assert!((32.0..42.0).contains(&wide), "menu row height {wide}");
         // Everything fits on one line in a small window.
-        let small = row_height(720.0);
+        let small = row_height(780.0);
         assert!((small - wide).abs() < 0.5, "{small} vs {wide}");
         let narrow = row_height(320.0);
         assert!(

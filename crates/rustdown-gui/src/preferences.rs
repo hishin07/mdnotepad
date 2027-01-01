@@ -12,6 +12,9 @@ const SETTINGS_FILE: &str = "settings.toml";
 /// Minimum heading count before nav is auto-shown in Preview/SideBySide.
 pub const AUTO_NAV_MIN_HEADINGS: usize = 5;
 
+/// The current [`UserPreferences::defaults_version`].
+pub const DEFAULTS_VERSION: u32 = 1;
+
 /// The fastest Settings → Scroll speed, in lines per wheel notch.
 pub const MAX_WHEEL_LINES: u32 = 20;
 
@@ -36,6 +39,14 @@ pub struct UserPreferences {
     pub theme: String,
     /// View → Word wrap.
     pub word_wrap: bool,
+    /// Settings → Open files in: a new window each, not a tab.
+    pub new_windows: bool,
+    /// Settings → When MdNotePad starts: continue the previous session.
+    pub continue_session: bool,
+    /// Which defaults the file was last brought up to (see
+    /// [`Self::leave_removed_features`]); 0 in files from before it.
+    #[serde(default)]
+    pub defaults_version: u32,
     /// View → Markdown marks: show them on the line being edited.
     pub show_marks: bool,
     /// Settings → Scroll speed: lines per mouse wheel notch, 0 for
@@ -81,9 +92,12 @@ impl Default for UserPreferences {
             auto_save: true,
             theme: crate::ui_style::ThemeChoice::default().as_str().to_owned(),
             word_wrap: true,
+            new_windows: true,
+            continue_session: false,
+            defaults_version: DEFAULTS_VERSION,
             show_marks: false,
             wheel_lines: 0,
-            spell_check: true,
+            spell_check: false,
             show_status_bar: true,
             show_format_toolbar: true,
             close_window_with_last_tab: false,
@@ -130,14 +144,24 @@ impl UserPreferences {
     }
 
     /// Settings of a version with the Split and Preview modes and the
-    /// Explorer panel: as if they had never been used.
-    pub(crate) fn leave_removed_features(&mut self) {
+    /// Explorer panel: as if they had never been used.  Spell check, off by
+    /// default since, goes off once.  Returns whether the file was from
+    /// before sessions were optional: its session is to be brought back one
+    /// last time, as it may hold unsaved text.
+    pub(crate) fn leave_removed_features(&mut self) -> bool {
         for mode in [&mut self.mode, &mut self.new_files_mode] {
             if let Some(chosen) = crate::Mode::from_str_lossy(mode) {
                 chosen.offered().as_str().clone_into(mode);
             }
         }
+        "edit".clone_into(&mut self.new_files_mode);
         self.explorer = crate::explorer::ExplorerPreferences::default();
+        let old = self.defaults_version < DEFAULTS_VERSION;
+        if old {
+            self.spell_check = false;
+            self.defaults_version = DEFAULTS_VERSION;
+        }
+        old
     }
 
     /// Persist preferences to the standard config path.
@@ -289,7 +313,17 @@ mod tests {
         assert!(!prefs.heading_color_mode);
         assert_eq!(prefs.theme, "light", "light theme by default");
         assert!(prefs.word_wrap);
-        assert!(prefs.spell_check, "spell check on by default");
+        assert!(!prefs.spell_check, "spell check off by default");
+        // The first start after an update: spell check goes off once, and
+        // the session is brought back a last time.
+        let mut old: UserPreferences = UserPreferences::from_toml("spell_check = true\n");
+        assert!(old.leave_removed_features());
+        assert!(!old.spell_check);
+        old.spell_check = true;
+        let saved = toml::to_string_pretty(&old).unwrap_or_default();
+        let mut next = UserPreferences::from_toml(&saved);
+        assert!(!next.leave_removed_features());
+        assert!(next.spell_check, "turned on since: stays");
         assert!(prefs.show_status_bar);
         assert!(prefs.show_format_toolbar);
     }

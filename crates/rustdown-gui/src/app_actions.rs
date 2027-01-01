@@ -19,8 +19,13 @@ pub(crate) const TITLE_SUFFIX: &str = concat!(" - ", crate::app_identity::app_na
 impl RustdownApp {
     pub(crate) fn from_launch_options(options: LaunchOptions) -> Self {
         let mut prefs = preferences::UserPreferences::load();
-        prefs.leave_removed_features();
-        Self::from_launch_options_and_preferences(options, &prefs)
+        let last_time = prefs.leave_removed_features();
+        let mut app = Self::from_launch_options_and_preferences(options, &prefs);
+        app.reopens_session = app.continue_session || last_time;
+        if last_time {
+            app.save_preferences();
+        }
+        app
     }
 
     /// The app for `options`, with the settings in `prefs`.
@@ -40,6 +45,8 @@ impl RustdownApp {
             auto_save: prefs.auto_save,
             theme: ui_style::ThemeChoice::from_str_lossy(&prefs.theme).unwrap_or_default(),
             word_wrap: prefs.word_wrap,
+            new_windows: prefs.new_windows,
+            continue_session: prefs.continue_session,
             show_marks: prefs.show_marks,
             wheel_lines: prefs.wheel_lines.min(preferences::MAX_WHEEL_LINES),
             status_bar_visible: prefs.show_status_bar,
@@ -515,6 +522,9 @@ impl RustdownApp {
             auto_save: self.auto_save,
             theme: self.theme.as_str().to_owned(),
             word_wrap: self.word_wrap,
+            new_windows: self.new_windows,
+            continue_session: self.continue_session,
+            defaults_version: preferences::DEFAULTS_VERSION,
             show_marks: self.show_marks,
             wheel_lines: self.wheel_lines,
             spell_check: self.spell.enabled,

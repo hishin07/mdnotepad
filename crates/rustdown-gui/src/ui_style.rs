@@ -1093,13 +1093,13 @@ mod tests {
     #[allow(clippy::float_cmp)]
     fn one_base_size_gives_every_text_size() {
         // Notepad's sizes: Body 14 (menus, tree, document body), Caption 12
-        // (tabs, status bar); code 1.02 ×, H1 1.5 ×.
+        // (tabs, status bar); code 1.02 ×, H1 2.4 ×.
         let sizes = TextSizes::base();
         assert_eq!(TEXT_SIZE, 14.0);
         assert_eq!(sizes.body, 14.0);
         assert_eq!(sizes.small, 12.0);
         assert_eq!(sizes.monospace, 14.0 * MONOSPACE_SCALE);
-        assert_eq!(sizes.heading(), 21.0);
+        assert_eq!(sizes.heading(), 14.0 * 2.4);
     }
 
     #[test]

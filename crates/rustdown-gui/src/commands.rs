@@ -70,6 +70,7 @@ pub(crate) enum AppCommand {
     SetMode(Mode),
     CycleMode,
     /// Settings → New files open in (`None`: Last used).
+    #[allow(dead_code)] // no longer offered
     SetNewFilesMode(Option<Mode>),
     ToggleOutline,
     ZoomIn,
@@ -81,6 +82,10 @@ pub(crate) enum AppCommand {
     ToggleStatusBar,
     ToggleWordWrap,
     ToggleMarks,
+    /// Settings → Open files in: a new window, or a tab.
+    SetNewWindows(bool),
+    /// Settings → When MdNotePad starts.
+    SetContinueSession(bool),
     /// Edit → Add 30 lines, and its toolbar button.
     AddLines,
     /// View → Spell check.
@@ -317,6 +322,14 @@ impl RustdownApp {
                 self.save_preferences();
             }
             AppCommand::AddLines => self.add_lines(ctx),
+            AppCommand::SetNewWindows(on) => {
+                self.new_windows = on;
+                self.save_preferences();
+            }
+            AppCommand::SetContinueSession(on) => {
+                self.continue_session = on;
+                self.save_preferences();
+            }
             AppCommand::ToggleMarks => {
                 self.show_marks = !self.show_marks;
                 self.save_preferences();

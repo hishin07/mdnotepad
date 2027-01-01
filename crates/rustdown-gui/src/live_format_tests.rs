@@ -1064,3 +1064,102 @@ fn ctrl_click_on_a_link_goes_to_its_section() {
     assert_eq!(caret(&app, &driver.ctx), title..title);
     assert!(app.tab().nav.pending_scroll.is_some(), "scrolls there");
 }
+
+/// A press or release at `pos`, `time` seconds in.
+fn button_at(
+    driver: &mut Driver,
+    app: &mut RustdownApp,
+    time: f64,
+    pos: Pos2,
+    pressed: Option<bool>,
+) {
+    let mut events = vec![Event::PointerMoved(pos)];
+    events.extend(pressed.map(|pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }));
+    let mut input = driver.input(events);
+    input.time = Some(time);
+    driver.time = time;
+    let _ = driver.ctx.run(input, |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| app.show_editor(ui));
+    });
+}
+
+#[test]
+fn double_clicks_select_as_in_windows() {
+    let mut driver = Driver::new();
+    let text = "un **mot gras** puis\n- la fin\n";
+    let mut app = hidden_app(text);
+    let output = driver.frame(&mut app, Vec::new());
+    let origin = galley_pos(&output, text);
+    let galley = galley(&app);
+    let at = |needle: &str| {
+        let index = text.find(needle).unwrap_or_default();
+        origin
+            + galley
+                .pos_from_cursor(egui::text::CCursor::new(index))
+                .center()
+                .to_vec2()
+    };
+    let chosen = |driver: &Driver, app: &RustdownApp| text[caret(app, &driver.ctx)].to_owned();
+    let start = driver.time + 5.0;
+    let (gras, fin, mot) = (at("ras"), at("in\n"), at("ot"));
+    // Slow (0.45 s), and selected as soon as the button is down.
+    button_at(&mut driver, &mut app, start, gras, Some(true));
+    button_at(&mut driver, &mut app, start + 0.1, gras, Some(false));
+    button_at(&mut driver, &mut app, start + 0.45, gras, Some(true));
+    assert_eq!(chosen(&driver, &app), "gras");
+    // A hand that moves a little keeps the word; further, whole words.
+    button_at(
+        &mut driver,
+        &mut app,
+        start + 0.5,
+        gras + egui::vec2(3.0, 0.0),
+        None,
+    );
+    assert_eq!(chosen(&driver, &app), "gras");
+    button_at(&mut driver, &mut app, start + 0.6, mot, None);
+    assert_eq!(chosen(&driver, &app), "mot gras");
+    button_at(&mut driver, &mut app, start + 0.7, mot, Some(false));
+    button_at(&mut driver, &mut app, start + 0.8, mot, None);
+    assert_eq!(chosen(&driver, &app), "mot gras");
+    // Three clicks: the line, without its bullet.
+    for click in 0..3 {
+        let time = f64::from(click).mul_add(0.3, start + 3.0);
+        button_at(&mut driver, &mut app, time, fin, Some(true));
+        button_at(&mut driver, &mut app, time + 0.1, fin, Some(false));
+    }
+    assert_eq!(chosen(&driver, &app), "la fin");
+    // Down and up within one frame, twice.
+    for click in 0..2 {
+        let mut input = driver.input(vec![
+            Event::PointerMoved(mot),
+            Event::PointerButton {
+                pos: mot,
+                button: PointerButton::Primary,
+                pressed: true,
+                modifiers: Modifiers::NONE,
+            },
+            Event::PointerButton {
+                pos: mot,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Modifiers::NONE,
+            },
+        ]);
+        input.time = Some(f64::from(click).mul_add(0.4, start + 6.0));
+        let _ = driver.ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| app.show_editor(ui));
+        });
+    }
+    assert_eq!(chosen(&driver, &app), "mot");
+    // Two clicks too far apart in time only move the caret.
+    button_at(&mut driver, &mut app, start + 9.0, gras, Some(true));
+    button_at(&mut driver, &mut app, start + 9.1, gras, Some(false));
+    button_at(&mut driver, &mut app, start + 10.0, gras, Some(true));
+    button_at(&mut driver, &mut app, start + 10.1, gras, Some(false));
+    assert_eq!(chosen(&driver, &app), "");
+}

@@ -197,6 +197,8 @@ impl RustdownApp {
         self.theme =
             crate::ui_style::ThemeChoice::from_str_lossy(&defaults.theme).unwrap_or_default();
         self.word_wrap = defaults.word_wrap;
+        self.new_windows = defaults.new_windows;
+        self.continue_session = defaults.continue_session;
         self.show_marks = defaults.show_marks;
         self.wheel_lines = defaults.wheel_lines;
         self.apply_wheel_lines(ctx);

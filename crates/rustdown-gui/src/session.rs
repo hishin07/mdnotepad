@@ -184,7 +184,7 @@ impl RustdownApp {
     /// Whether this window keeps the session: the first window does (not
     /// in tests).
     pub(crate) const fn keeps_session(&self) -> bool {
-        self.windows.is_primary() && !cfg!(test)
+        self.windows.is_primary() && self.continue_session && !cfg!(test)
     }
 
     /// At startup: bring back the session's tabs before the ones this

@@ -110,10 +110,8 @@ pub(crate) const EDIT_MENU_GROUPS: [&[(&str, AppCommand)]; 4] = [
     ],
 ];
 
-/// Settings → New files open in: the caption, and the item for the mode
-/// last chosen.
-const NEW_FILES_CAPTION: &str = "New files open in";
-const NEW_FILES_LAST_USED: &str = "Last used mode";
+const OPEN_FILES_CAPTION: &str = "Open files in";
+const START_CAPTION: &str = "When MdNotePad starts";
 pub(crate) const SETTINGS_ABOUT_ITEM: (&str, AppCommand) =
     (crate::about::ABOUT_TITLE, AppCommand::ShowAbout);
 
@@ -671,12 +669,19 @@ impl RustdownApp {
             self.menu_entry(ui, theme.label(), mark, true, AppCommand::SetTheme(theme));
         }
         separator(ui);
-        // The mode of newly opened files and new tabs.
-        caption(ui, NEW_FILES_CAPTION);
-        for mode in std::iter::once(None).chain(Mode::ALL.map(Some)) {
-            let label = mode.map_or(NEW_FILES_LAST_USED, Mode::short_label);
-            let mark = Mark::Radio(self.new_files_mode == mode);
-            self.menu_entry(ui, label, mark, true, AppCommand::SetNewFilesMode(mode));
+        caption(ui, OPEN_FILES_CAPTION);
+        for (label, on) in [("New window", true), ("New tab", false)] {
+            let mark = Mark::Radio(self.new_windows == on);
+            self.menu_entry(ui, label, mark, true, AppCommand::SetNewWindows(on));
+        }
+        separator(ui);
+        caption(ui, START_CAPTION);
+        for (label, on) in [
+            ("Start a new session", false),
+            ("Continue the previous session", true),
+        ] {
+            let mark = Mark::Radio(self.continue_session == on);
+            self.menu_entry(ui, label, mark, true, AppCommand::SetContinueSession(on));
         }
         separator(ui);
         self.zoom_slider(ui);
@@ -1218,9 +1223,9 @@ mod tests {
 
         // Narrower: no longer centred, but clear of the menus and the gear,
         // and still on one row.
-        let (group, gear, view) = menu_row_rects(720.0);
+        let (group, gear, view) = menu_row_rects(780.0);
         let menus_right = view.right() + MENU_TITLE_PADDING_X;
-        assert!((group.center().x - 360.0).abs() > 0.5, "{group:?}");
+        assert!((group.center().x - 390.0).abs() > 0.5, "{group:?}");
         assert!(group.left() >= menus_right + FORMAT_GROUP_MIN_GAP - 1.0);
         assert!(group.right() <= gear.left() - FORMAT_GROUP_MIN_GAP + 0.01);
         assert!((group.center().y - view.center().y).abs() < 2.0, "one row");
@@ -1362,8 +1367,8 @@ mod tests {
 
         for (dropdown, item, expected) in [
             (LIST_DROPDOWN_ID, "Numbered list", "1. word"),
-            (HEADING_DROPDOWN_ID, "Heading 3", "### word"),
-            (INSERT_DROPDOWN_ID, "Quote", "> word"),
+            (HEADING_DROPDOWN_ID, "Rubrique", "### word"),
+            (INSERT_DROPDOWN_ID, "Inline code", "`word`"),
         ] {
             reset(&ui, &mut app);
             let _ = open(&mut ui, &mut app, egui::Id::new(dropdown));
@@ -1383,17 +1388,19 @@ mod tests {
         assert_eq!(app.theme, ThemeChoice::Dark);
         assert_eq!(ui.ctx.theme(), egui::Theme::Dark);
 
-        app.new_files_mode = Some(Mode::Preview);
         let _ = open(&mut ui, &mut app, gear);
-        let _ = ui.click_text(&mut app, NEW_FILES_LAST_USED);
-        assert_eq!(app.new_files_mode, None);
+        let _ = ui.click_text(&mut app, "New tab");
+        assert!(!app.new_windows);
+        let _ = open(&mut ui, &mut app, gear);
+        let _ = ui.click_text(&mut app, "Continue the previous session");
+        assert!(app.continue_session);
 
         let _ = open(&mut ui, &mut app, gear);
         let _ = ui.click_text(&mut app, SETTINGS_ABOUT_ITEM.0);
         assert!(app.show_about);
         let output = ui.settle(&mut app);
         assert!(
-            find_text(&output, NEW_FILES_CAPTION).is_none(),
+            find_text(&output, OPEN_FILES_CAPTION).is_none(),
             "item closed the menu"
         );
 
@@ -1640,18 +1647,13 @@ mod tests {
             (Opener::Title("View"), ["Edit", "Raw"], true),
             (Opener::ZoomSubmenu, ["Zoom in", "Zoom out"], false),
             (
-                Opener::Button(HEADING_DROPDOWN_ID),
-                ["Heading 1", "Heading 2"],
-                true,
-            ),
-            (
                 Opener::Button(LIST_DROPDOWN_ID),
                 ["Bulleted list", "Numbered list"],
                 true,
             ),
             (
                 Opener::Button(INSERT_DROPDOWN_ID),
-                ["Table", "Code block"],
+                ["Table", "Inline code"],
                 true,
             ),
             (Opener::Button(SETTINGS_BUTTON_ID), ["Light", "Dark"], true),
@@ -1671,10 +1673,7 @@ mod tests {
             assert_no_missing_glyphs(&ui.ctx, &output);
         }
         // The first item of each menu starts right after the margin.
-        for (opener, first) in [
-            (Opener::Title("File"), "New tab"),
-            (Opener::Button(HEADING_DROPDOWN_ID), "Paragraph"),
-        ] {
+        for (opener, first) in [(Opener::Title("File"), "New tab")] {
             let output = open_popup(&mut ui, &mut app, opener);
             let label = text_box(&output, first);
             let popup = popup_rect(&ui.ctx, label.center());
@@ -1792,8 +1791,9 @@ mod tests {
         for text in [
             "Theme",
             "Dark",
-            NEW_FILES_CAPTION,
-            NEW_FILES_LAST_USED,
+            OPEN_FILES_CAPTION,
+            START_CAPTION,
+            "Start a new session",
             "Zoom",
             "Close window with last tab",
             SETTINGS_ABOUT_ITEM.0,

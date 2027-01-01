@@ -160,7 +160,9 @@ pub(crate) fn single_instance_startup(options: &LaunchOptions) -> Startup {
         Election, OpenRequest, Timing, elect, pipe::PipeTransport, spawn_server,
     };
 
-    let request = (!options.new_window).then(|| {
+    // Settings → Open files in: New window.
+    let new_window = options.new_window || crate::preferences::UserPreferences::load().new_windows;
+    let request = (!new_window).then(|| {
         // Without a working directory relative paths stay relative and the
         // request is not sent (we open our own window instead).
         let cwd = std::env::current_dir().unwrap_or_default();
@@ -281,6 +283,17 @@ pub(crate) fn wheel_scroll_lines() -> u32 {
 #[cfg(not(windows))]
 pub(crate) const fn wheel_scroll_lines() -> u32 {
     3
+}
+
+/// The longest time between the clicks of a double click, in seconds.
+#[cfg(windows)]
+pub(crate) fn double_click_time() -> f64 {
+    crate::win_ffi::double_click_time()
+}
+
+#[cfg(not(windows))]
+pub(crate) const fn double_click_time() -> f64 {
+    0.5
 }
 
 /// Windows 11 look for the frameless main window (it has no OS title bar,

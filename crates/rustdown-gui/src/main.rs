@@ -58,6 +58,7 @@ mod md;
 mod md_commands;
 mod menu;
 mod mermaid;
+mod mouse_select;
 mod nav;
 mod preferences;
 mod print;
@@ -168,8 +169,11 @@ fn main() -> eframe::Result {
         app.open_path_or_folder(path);
     }
     // The first window brings back the tabs of the last session.
-    if inbox.is_some() {
+    if inbox.is_some() && app.reopens_session {
         app.reopen_session();
+    } else if inbox.is_none() {
+        // Another window is open: Windows places this one beside it.
+        app.window.position = None;
     }
     startup.mark("files and settings read");
 
@@ -343,6 +347,13 @@ struct RustdownApp {
     hidden_marks: hidden_marks_ui::HiddenMarksState,
     /// Keys for the editor's next frame (see `hidden_mark_keys`).
     waiting_keys: Vec<egui::Event>,
+    mouse_select: mouse_select::MouseSelect,
+    /// Settings → Open files in: each launch has its own window.
+    new_windows: bool,
+    /// Settings → When MdNotePad starts: bring the last session back.
+    continue_session: bool,
+    /// This start brings the last session back.
+    reopens_session: bool,
     /// The link right-clicked: its char and address.
     link_menu: Option<(usize, String)>,
     link_dialog: Option<hidden_marks_ui::LinkDialog>,
@@ -440,6 +451,10 @@ impl Default for RustdownApp {
             show_marks: true,
             hidden_marks: hidden_marks_ui::HiddenMarksState::default(),
             waiting_keys: Vec::new(),
+            mouse_select: mouse_select::MouseSelect::default(),
+            new_windows: true,
+            continue_session: false,
+            reopens_session: false,
             link_menu: None,
             link_dialog: None,
             wheel_lines: 0,

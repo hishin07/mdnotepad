@@ -41,7 +41,7 @@ use windows_sys::Win32::{
     },
     UI::{
         Controls::MARGINS,
-        Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_V},
+        Input::KeyboardAndMouse::{GetAsyncKeyState, GetDoubleClickTime, VK_CONTROL, VK_V},
         Shell::{
             ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_EXECUTABLE, ASSOCSTR_FRIENDLYAPPNAME,
             AssocQueryStringW, SHARD_PATHW, SHAddToRecentDocs, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
@@ -339,6 +339,15 @@ pub(crate) fn wheel_scroll_lines() -> u32 {
     let ok =
         unsafe { SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, (&raw mut lines).cast(), 0) };
     if ok == 0 { 3 } else { lines }
+}
+
+/// The longest time between the clicks of a double click, in seconds, as
+/// set in Windows.
+#[allow(unsafe_code)]
+pub(crate) fn double_click_time() -> f64 {
+    // SAFETY: the call takes nothing and has no preconditions.
+    let milliseconds = unsafe { GetDoubleClickTime() };
+    f64::from(milliseconds) / 1000.0
 }
 
 /// Whether the point (`x`, `y`) is on one of the monitors.  Called before

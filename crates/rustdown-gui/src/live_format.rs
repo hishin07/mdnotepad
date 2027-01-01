@@ -544,6 +544,8 @@ fn scan_events(text: &str, flags: &mut [u16], found: &mut Found) {
     let mut list_depth = 0usize;
     // The innermost open tag's span, if it is an inline one.
     let mut open: Vec<Option<usize>> = Vec::new();
+    // Open HTML formatting tags: style, range, and how deep they are.
+    let mut html: Vec<(u16, SpanKind, Range<usize>, usize)> = Vec::new();
     // End of the last text, to find the `\` of an escaped character.
     let mut text_end = 0usize;
 
@@ -566,6 +568,14 @@ fn scan_events(text: &str, flags: &mut [u16], found: &mut Found) {
             }
             text_end = range.end;
         }
+        if matches!(&event, Event::End(_)) {
+            html.retain(|tag| tag.3 < stack.len());
+        }
+        let tag_range = range.clone();
+        let html_tag = match &event {
+            Event::InlineHtml(tag) => html_style(tag),
+            _ => None,
+        };
         if let Event::Code(_) = &event {
             let ticks = bytes[range.clone()]
                 .iter()
@@ -711,7 +721,53 @@ fn scan_events(text: &str, flags: &mut [u16], found: &mut Found) {
             | Event::SoftBreak
             | Event::HardBreak => flags[range].fill(current),
         }
+        match html_tag {
+            Some((style, kind, true)) => html.push((style, kind, tag_range, stack.len())),
+            Some((style, _, false)) => {
+                let Some(at) = html
+                    .iter()
+                    .rposition(|tag| tag.0 == style && tag.3 == stack.len())
+                else {
+                    continue;
+                };
+                let (_, kind, open, _) = html.swap_remove(at);
+                html.truncate(at);
+                for flag in &mut flags[open.end..tag_range.start] {
+                    *flag |= style;
+                }
+                flags[open.clone()].fill(current | style | flag::MARK);
+                flags[tag_range.clone()].fill(current | style | flag::MARK);
+                found.spans.push(Span {
+                    kind,
+                    target: Box::default(),
+                    content: open.end..tag_range.start,
+                    outer: open.start..tag_range.end,
+                });
+            }
+            None => {}
+        }
     }
+    found
+        .spans
+        .sort_by_key(|span| (span.outer.start, std::cmp::Reverse(span.outer.end)));
+}
+
+/// The formatting of an HTML tag like `<i>` or `</strong>` (Windows'
+/// Notepad writes them where Markdown's marks would not do), and whether it
+/// opens it.
+fn html_style(tag: &str) -> Option<(u16, SpanKind, bool)> {
+    let name = tag.strip_prefix('<')?.strip_suffix('>')?;
+    let (name, opens) = match name.strip_prefix('/') {
+        Some(name) => (name, false),
+        None => (name, true),
+    };
+    let (style, kind) = match name.trim().to_ascii_lowercase().as_str() {
+        "i" | "em" => (flag::EMPH, SpanKind::Emphasis),
+        "b" | "strong" => (flag::STRONG, SpanKind::Strong),
+        "s" | "del" | "strike" => (flag::STRIKE, SpanKind::Strike),
+        _ => return None,
+    };
+    Some((style, kind, opens))
 }
 
 /// Start an inline container with style `add`: its whole range is marked
@@ -1257,9 +1313,6 @@ impl FormatStyle {
             format.background = self.code_bg;
         }
         format.italics = flags & flag::EMPH != 0;
-        if flags & flag::STRIKE != 0 && !mark {
-            format.strikethrough = Stroke::new(1.0, color);
-        }
         format.color = color;
         format
     }
@@ -1597,6 +1650,8 @@ pub fn diagram_top(galley: &egui::Galley, analysis: &Analysis, index: usize) -> 
 /// Something painted over (or, for code blocks, under) the galley.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverlayKind {
+    /// The line through struck text, along the rect's top edge.
+    Strike(Color32),
     /// A list bullet (`•`, `◦`, `▪` by depth, as the preview).
     Bullet(&'static str),
     /// A task checkbox; clicking it toggles the char at `toggle_byte`.
@@ -1739,12 +1794,69 @@ pub fn place_overlays(
             }
         }
     }
+    strike_lines(&mut overlays, galley, analysis, &rows, style);
     for table in &analysis.tables {
         if !is_revealed(reveal, table.first_line as usize) {
             table_grid(&mut overlays, analysis, table, &rows, &last_char, style);
         }
     }
     overlays
+}
+
+/// The lines through struck text: at half the height of its small letters
+/// (egui's own goes through the middle of the row, above them).
+fn strike_lines(
+    overlays: &mut Vec<Overlay>,
+    galley: &egui::Galley,
+    analysis: &Analysis,
+    rows: &RowIndex<'_>,
+    style: &FormatStyle,
+) {
+    /// Half a small letter's height, in font sizes.
+    const HALF_X_HEIGHT: f32 = 0.25;
+    for index in 0..analysis.lines.len() {
+        for (range, flags) in analysis.line_runs(index) {
+            if flags & flag::STRIKE == 0 || flags & flag::MARK != 0 {
+                continue;
+            }
+            let text = &galley.job.text;
+            let start = analysis.lines[index].start as usize;
+            let first = analysis.lines[index].start_char as usize
+                + text[start..range.start].chars().count();
+            let count = text[range]
+                .chars()
+                .filter(|c| !matches!(c, '\r' | '\n'))
+                .count();
+            let format = style.format(flags, false, Spacer::None);
+            // One line per row of wrapped text.
+            let mut line: Option<Overlay> = None;
+            for at in first..first + count {
+                let Some((row, column)) = rows.locate(at) else {
+                    continue;
+                };
+                let Some(glyph) = row.glyphs.get(column) else {
+                    continue;
+                };
+                let rise = format.font_id.size * HALF_X_HEIGHT;
+                let y = row.pos.y + glyph.pos.y - rise;
+                let left = row.pos.x + glyph.pos.x;
+                let right = left + glyph.advance_width;
+                match &mut line {
+                    Some(line) if (line.rect.top() - y).abs() < 0.5 && left >= line.rect.left() => {
+                        line.rect.max.x = right;
+                    }
+                    _ => {
+                        overlays.extend(line.take());
+                        line = Some(Overlay {
+                            kind: OverlayKind::Strike(format.color),
+                            rect: Rect::from_x_y_ranges(left..=right, y..=y + 1.0),
+                        });
+                    }
+                }
+            }
+            overlays.extend(line);
+        }
+    }
 }
 
 /// The grid of a table laid out by [`push_table`]: its outline, header
@@ -1913,6 +2025,14 @@ pub fn paint_overlays(
                     [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
                     Stroke::new(1.5, style.rule),
                 );
+            }
+            OverlayKind::Strike(color) => {
+                // Whole pixels: a sharp line.
+                let ppp = painter.pixels_per_point();
+                let thick = ppp.round().max(1.0) / ppp;
+                let top = (rect.top() * ppp).round() / ppp;
+                let line = Rect::from_x_y_ranges(rect.x_range(), top..=top + thick);
+                painter.rect_filled(line, 0.0, color);
             }
             OverlayKind::QuoteBar => {
                 painter.rect_filled(rect, 1.0, style.weak);
@@ -2121,6 +2241,54 @@ mod tests {
     }
 
     #[test]
+    fn struck_text_has_its_line_at_half_its_small_letters() {
+        let ctx = ctx();
+        let style = style(&ctx);
+        let text = "un ~~mot barré~~ ici\n";
+        let analysis = analyze(text);
+        let galley = galley(&ctx, job(&ctx, text, None));
+        let lines: Vec<Overlay> = place_overlays(&galley, &analysis, None, &style)
+            .into_iter()
+            .filter(|overlay| matches!(overlay.kind, OverlayKind::Strike(_)))
+            .collect();
+        assert_eq!(lines.len(), 1);
+        let at = |needle: &str| {
+            let index = text[..text.find(needle).unwrap_or_default()]
+                .chars()
+                .count();
+            galley.pos_from_cursor(egui::text::CCursor::new(index))
+        };
+        let line = lines[0].rect;
+        assert!((line.left() - at("mot").left()).abs() < 0.5, "{line:?}");
+        assert!((line.right() - at(" ici").left()).abs() < 0.5, "{line:?}");
+        let row = at("mot");
+        assert!(
+            line.top() > row.center().y && line.top() < row.bottom(),
+            "{line:?} {row:?}"
+        );
+    }
+
+    #[test]
+    fn html_formatting_tags_are_marks() {
+        let text = "a <i>~~b é~~</i> <strong>c</strong> <u>d</u> <i>e\n\nf</i>\n";
+        let analysis = analyze(text);
+        let hidden: Vec<&str> = analysis
+            .hidden(text)
+            .into_iter()
+            .map(|range| &text[range])
+            .collect();
+        assert_eq!(hidden, ["<i>~~", "~~</i>", "<strong>", "</strong>"]);
+        let kinds: Vec<SpanKind> = analysis.spans().iter().map(|span| span.kind).collect();
+        assert_eq!(
+            kinds,
+            [SpanKind::Emphasis, SpanKind::Strike, SpanKind::Strong]
+        );
+        let ctx = ctx();
+        let job = job(&ctx, text, None);
+        assert!(format_at(&job, "b é", 0).italics);
+    }
+
+    #[test]
     fn inline_code_strong_emphasis_and_strike_are_styled() {
         let ctx = ctx();
         let style = style(&ctx);
@@ -2142,7 +2310,6 @@ mod tests {
             crate::ui_style::bold_family()
         );
         assert!(format_at(&job, "em*", 0).italics);
-        assert_ne!(format_at(&job, "del", 0).strikethrough, Stroke::NONE);
         // Plain text is untouched.
         let plain = format_at(&job, " b ", 0);
         assert_eq!(plain.font_id, FontId::proportional(style.body_size));

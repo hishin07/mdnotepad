@@ -4,7 +4,7 @@
 /// Heading font sizes (H1-H6) relative to the body text: linear from 1.5
 /// down to the body size, so every level is a step apart.  Headings are
 /// also bold (preview and formatted editor), so an H6 still stands out.
-pub const HEADING_FONT_SCALES: [f32; 6] = [1.5, 1.4, 1.3, 1.2, 1.1, 1.0];
+pub const HEADING_FONT_SCALES: [f32; 6] = [2.4, 2.1, 1.75, 1.45, 1.25, 1.1];
 
 /// Dracula heading palette for dark themes, ordered from the primary
 /// accent (H1) down to warmer secondary accents (H6).
@@ -228,19 +228,12 @@ mod tests {
     }
 
     #[test]
-    fn font_scales_step_down_linearly_from_h1_to_body_size() {
-        assert!((HEADING_FONT_SCALES[0] - 1.5).abs() < f32::EPSILON, "H1");
-        assert!((HEADING_FONT_SCALES[5] - 1.0).abs() < f32::EPSILON, "H6");
-        for i in 1..HEADING_FONT_SCALES.len() {
-            let step = HEADING_FONT_SCALES[i - 1] - HEADING_FONT_SCALES[i];
-            assert!(
-                (step - 0.1).abs() < 1e-6,
-                "H{} ({}) should be 0.1 below H{} ({})",
-                i + 1,
-                HEADING_FONT_SCALES[i],
-                i,
-                HEADING_FONT_SCALES[i - 1],
-            );
+    fn font_scales_step_down_from_h1_and_stay_above_the_text() {
+        // As Windows' Notepad has them.
+        assert!((HEADING_FONT_SCALES[0] - 2.4).abs() < f32::EPSILON, "H1");
+        assert!(HEADING_FONT_SCALES[5] > 1.0, "H6");
+        for pair in HEADING_FONT_SCALES.windows(2) {
+            assert!(pair[0] - pair[1] > 0.1, "{pair:?}");
         }
     }
 

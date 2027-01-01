@@ -172,6 +172,11 @@ impl<'a> View<'a> {
         }
     }
 
+    /// The hidden marks (bytes), in order.
+    pub(crate) fn hidden_runs(&self) -> &[Range<usize>] {
+        &self.hidden
+    }
+
     // ── Where things are ────────────────────────────────────────────────
 
     fn line_start(&self, pos: usize) -> usize {

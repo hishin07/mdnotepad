@@ -292,7 +292,10 @@ fn one_base_size_reaches_menus_tree_tabs_status_and_the_document() {
     );
     assert_eq!(sizes.editor_body, 14.0 * ui_style::MONOSPACE_SCALE);
     assert_eq!((sizes.tab, sizes.status), (12.0, 12.0));
-    assert_eq!((sizes.preview_h1, sizes.preview_h6), (21.0, 14.0));
+    assert_eq!(
+        (sizes.preview_h1, sizes.preview_h6),
+        (14.0 * 2.4, 14.0 * 1.1)
+    );
     // Headings are bold, so an H6 (body size) still stands out.
     let bold = ui_style::bold_family();
     assert_eq!(font_in(&output, "Sixth", "Sixth").family, bold);
@@ -319,9 +322,9 @@ fn one_base_size_reaches_menus_tree_tabs_status_and_the_document() {
     // body at the base size, code 1.02 ×.
     app.mode = Mode::Edit;
     let output = window.frames(&mut app, Vec::new());
-    assert_eq!(font_in(&output, DOC, "Title").size, 21.0);
+    assert_eq!(font_in(&output, DOC, "Title").size, 14.0 * 2.4);
     assert_eq!(font_in(&output, DOC, "Title").family, bold);
-    assert_eq!(font_in(&output, DOC, "Sixth").size, 14.0);
+    assert_eq!(font_in(&output, DOC, "Sixth").size, 14.0 * 1.1);
     assert_eq!(font_in(&output, DOC, "Sixth").family, bold);
     assert_eq!(font_in(&output, DOC, "Body").size, 14.0);
     assert_eq!(

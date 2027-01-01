@@ -356,6 +356,7 @@ impl RustdownApp {
                 crate::list_continue::handle_enter(ui, &text, range.primary.index);
             }
         }
+        let mut mouse_select = std::mem::take(&mut self.mouse_select);
         let tab = self.tab_mut();
         // Formatted view: the lines holding the caret show their marks
         // (or, with the marks hidden, only a table or diagram does).
@@ -477,6 +478,9 @@ impl RustdownApp {
                         ui.visuals().error_fg_color,
                     );
                 }
+                let hit = ui
+                    .input(|input| input.pointer.interact_pos())
+                    .map(|pos| crate::mouse_select::hit(&edit.galley, pos - edit.galley_pos));
                 // The char under the pointer, for links.
                 let under = edit
                     .response
@@ -526,10 +530,11 @@ impl RustdownApp {
                     task_toggle,
                     menu_char,
                     under,
+                    hit,
                 )
             });
             tab.editor_scroll_id = Some(output.id);
-            let (response, mut cursor, pressed, task_toggle, menu_char, under) = output.inner;
+            let (response, mut cursor, pressed, task_toggle, menu_char, under, hit) = output.inner;
             // Keep the caret out of `\r\n` pairs (checked only when it moved).
             let right_pressed = ui.input(|i| i.key_pressed(egui::Key::ArrowRight));
             let mut snapped = None;
@@ -577,6 +582,22 @@ impl RustdownApp {
                     }
                 }
             }
+            // Double and triple clicks, and drags after them.
+            let text = buffer.text.as_str();
+            let analysis = (hide_marks && !text.is_empty())
+                .then(|| document::formatted_analysis(formatted_analysis, seq.get(), text));
+            let by_mouse = mouse_select.update(
+                ui,
+                &response,
+                tab_id,
+                text,
+                analysis,
+                hit,
+                snapped.or(cursor),
+            );
+            if seq.get() == seq_before && by_mouse.is_some() {
+                snapped = by_mouse;
+            }
             if let Some(snapped) = snapped {
                 let mut state = egui::TextEdit::load_state(ui.ctx(), editor_id).unwrap_or_default();
                 state.cursor.set_char_range(Some(snapped));
@@ -617,6 +638,7 @@ impl RustdownApp {
         if changed {
             tab.note_text_changed(true);
         }
+        self.mouse_select = mouse_select;
         if discarded && scroll_to_cursor {
             // The scroll request of the discarded pass is lost.
             self.editor_ops.scroll_to_cursor = true;
