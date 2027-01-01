@@ -15,6 +15,7 @@ pub enum NavScrollTarget {
 }
 
 /// Persistent state for the Navigation (table-of-contents) panel.
+#[allow(clippy::struct_excessive_bools)]
 pub struct NavState {
     /// Whether the panel is visible.
     pub visible: bool,
@@ -96,6 +97,7 @@ impl Default for NavState {
     }
 }
 
+const ROW_MARGIN_X: i8 = 6;
 const NAV_PANEL_MIN_WIDTH: f32 = 140.0;
 const NAV_PANEL_DEFAULT_WIDTH: f32 = 220.0;
 const NAV_PANEL_MAX_WIDTH: f32 = 296.0;
@@ -492,13 +494,14 @@ fn render_heading_row(
     } else {
         egui::Color32::TRANSPARENT
     };
-    let row_width = ui.available_width();
+    // Within the row's margins: a wider row would widen the panel.
+    let row_width = (ui.available_width() - 2.0 * f32::from(ROW_MARGIN_X)).max(0.0);
     // Where the expand / collapse arrow is, if the row has one.
     let mut arrow_rect = None;
     let inner = egui::Frame::new()
         .fill(row_fill)
         .corner_radius(4.0)
-        .inner_margin(egui::Margin::symmetric(6, 2))
+        .inner_margin(egui::Margin::symmetric(ROW_MARGIN_X, 2))
         .show(ui, |ui| {
             ui.set_min_width(row_width);
             ui.horizontal(|ui| {
@@ -613,6 +616,34 @@ mod tests {
             "expected width to clamp to {EXPECTED_VISIBLE_WIDTH}, got {}",
             persisted.rect.width()
         );
+    }
+
+    #[test]
+    fn the_document_keeps_its_place_with_the_panel_on_either_side() {
+        let mut state = make_state("# A\n## B\n## A longer title here\n");
+        let ctx = egui::Context::default();
+        for on_left in [false, true, false] {
+            state.on_left = on_left;
+            for _ in 0..30 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1000.0, 800.0),
+                    )),
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    state.show(ctx);
+                    let rest = ctx.available_rect();
+                    let panel = 1000.0 - rest.width();
+                    assert!(
+                        (NAV_PANEL_MIN_WIDTH..=NAV_PANEL_MAX_WIDTH).contains(&panel),
+                        "{on_left}: {rest:?}"
+                    );
+                    assert_eq!(rest.left() > 0.0, on_left, "{rest:?}");
+                });
+            }
+        }
     }
 
     #[test]
