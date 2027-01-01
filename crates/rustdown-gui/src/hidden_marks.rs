@@ -731,7 +731,7 @@ impl<'a> View<'a> {
     }
 
     /// The spaces around `at`, on its line.
-    fn blanks_around(&self, at: usize) -> (usize, usize) {
+    const fn blanks_around(&self, at: usize) -> (usize, usize) {
         let bytes = self.text.as_bytes();
         let (mut from, mut to) = (at, at);
         while from > 0 && is_blank(bytes[from - 1]) {
@@ -778,12 +778,9 @@ impl<'a> View<'a> {
 
     fn enter(&self, pos: usize, eol: &str) -> Option<Outcome> {
         use crate::list_continue::{OnEnter, on_enter};
-        match self.analysis.row(pos) {
-            Row::Text => {}
-            _ => {
-                let end = self.line_end(pos);
-                return Some(self.splice(&(end..end), eol));
-            }
+        if self.analysis.row(pos) != Row::Text {
+            let end = self.line_end(pos);
+            return Some(self.splice(&(end..end), eol));
         }
         if self.analysis.in_code_block(pos) {
             return None;
@@ -1067,7 +1064,7 @@ impl<'a> View<'a> {
         for left in self.spans() {
             for right in self.spans() {
                 if left.kind == right.kind
-                    && right.outer.start >= left.outer.end
+                    && (left.outer.end..).contains(&right.outer.start)
                     && near(left)
                     && near(right)
                     && gone(&fates, left.outer.end..right.outer.start)
@@ -1108,10 +1105,12 @@ impl<'a> View<'a> {
         let keep_last = whole_first && whole_last && range.end > last.saturating_sub(1);
         let mut line = first_start;
         while let Some(next) = self.next_line(line) {
-            if line == first_start && keep_last && first_start < last {
-                if let Some(prefix) = self.block_prefix(line) {
-                    fates[prefix].fill(Fate::Drop);
-                }
+            if line == first_start
+                && keep_last
+                && first_start < last
+                && let Some(prefix) = self.block_prefix(line)
+            {
+                fates[prefix].fill(Fate::Drop);
             }
             if next > range.end {
                 break;

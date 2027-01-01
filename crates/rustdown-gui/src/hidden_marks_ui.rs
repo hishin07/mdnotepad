@@ -120,13 +120,11 @@ pub(crate) fn place_caret(
         _ => view.snap(to, how),
     };
     let primary = CCursor::new(byte_to_char(text, placed));
-    let mut placed = range;
     if range.is_empty() {
-        placed = CCursorRange::one(primary);
+        CCursorRange::one(primary)
     } else {
-        placed.primary = primary;
+        CCursorRange { primary, ..range }
     }
-    placed
 }
 
 impl RustdownApp {

@@ -141,7 +141,15 @@ impl Editor {
     }
 }
 
-fn check(start: &str, act: impl FnOnce(&mut Editor), wanted: &str) {
+fn del(editor: &mut Editor) -> &mut Editor {
+    editor.act(Action::Delete(false))
+}
+
+fn bold(editor: &mut Editor) -> &mut Editor {
+    editor.format(SpanKind::Strong)
+}
+
+fn check(start: &str, act: impl FnOnce(&mut Editor) -> &mut Editor, wanted: &str) {
     let mut editor = Editor::new(start);
     act(&mut editor);
     assert_eq!(editor.shown(), wanted, "from {start:?}");
@@ -149,104 +157,81 @@ fn check(start: &str, act: impl FnOnce(&mut Editor), wanted: &str) {
 
 #[test]
 fn typing_at_the_end_of_bold_stays_bold() {
-    check("**bol|**", |e| drop(e.typed("d")), "**bold|**");
-    check("a **bol|** c", |e| drop(e.typed("d")), "a **bold|** c");
+    check("**bol|**", |e| e.typed("d"), "**bold|**");
+    check("a **bol|** c", |e| e.typed("d"), "a **bold|** c");
     // A space would end it for Markdown; it stands outside until the next
     // letter takes it in.
-    check("**one|**", |e| drop(e.typed(" ")), "**one** |");
-    check("**one|**", |e| drop(e.typed(" two")), "**one two|**");
-    check(
-        "***one|***",
-        |e| drop(e.typed("  two x")),
-        "***one  two x|***",
-    );
-    check("~~one|~~ z", |e| drop(e.typed(" two")), "~~one two|~~ z");
+    check("**one|**", |e| e.typed(" "), "**one** |");
+    check("**one|**", |e| e.typed(" two"), "**one two|**");
+    check("***one|***", |e| e.typed("  two x"), "***one  two x|***");
+    check("~~one|~~ z", |e| e.typed(" two"), "~~one two|~~ z");
 }
 
 #[test]
 fn formatting_switched_on_at_the_caret_applies_to_what_is_typed() {
-    let bold = SpanKind::Strong;
+    let strong = SpanKind::Strong;
     check(
         "a |",
-        |e| drop(e.format(bold).typed("one two")),
+        |e| e.format(strong).typed("one two"),
         "a **one two|**",
     );
-    check("|", |e| drop(e.format(bold).typed("x")), "**x|**");
-    check("- |", |e| drop(e.format(bold).typed("x y")), "- **x y|**");
+    check("|", |e| e.format(strong).typed("x"), "**x|**");
+    check("- |", |e| e.format(strong).typed("x y"), "- **x y|**");
     // And off again.
     check(
         "**one|**",
-        |e| drop(e.format(bold).typed(" two").typed("!")),
+        |e| e.format(strong).typed(" two").typed("!"),
         "**one** two!|",
     );
     check(
         "**one two|**",
-        |e| {
-            e.back(1).format(bold).typed("x");
-        },
+        |e| e.back(1).format(strong).typed("x"),
         "**one tw**x|",
     );
-    check(
-        "**on|e**",
-        |e| drop(e.format(bold).typed("x")),
-        "**on**x|**e**",
-    );
+    check("**on|e**", |e| e.format(strong).typed("x"), "**on**x|**e**");
     check(
         "a |",
-        |e| drop(e.format(bold).format(SpanKind::Emphasis).typed("b c")),
+        |e| e.format(strong).format(SpanKind::Emphasis).typed("b c"),
         "a ***b c|***",
     );
+    check("a |", |e| e.format(SpanKind::Code).typed("b c"), "a `b c|`");
     check(
         "a |",
-        |e| drop(e.format(SpanKind::Code).typed("b c")),
-        "a `b c|`",
-    );
-    check(
-        "a |",
-        |e| drop(e.format(bold).format(bold).typed("b")),
+        |e| e.format(strong).format(strong).typed("b"),
         "a b|",
     );
 }
 
 #[test]
 fn backspace_never_breaks_a_mark() {
-    check("**bold|**", |e| drop(e.back(1)), "**bol|**");
-    check("a **b|** c", |e| drop(e.back(1)), "a | c");
-    check("**one tw|**", |e| drop(e.back(2)), "**one** |");
-    check("**one tw|**", |e| drop(e.back(2).typed("x")), "**one x|**");
-    check("**one tw|**", |e| drop(e.back(3)), "**one|**");
-    check("**a**b|", |e| drop(e.back(1)), "**a|**");
-    check("**a**b|", |e| drop(e.back(2)), "|");
-    check(
-        "[site](http://x.y)|",
-        |e| drop(e.back(1)),
-        "[sit|](http://x.y)",
-    );
-    check("[s](http://x.y)|", |e| drop(e.back(1)), "|");
-    check(r"a \*|", |e| drop(e.back(1)), "a |");
+    check("**bold|**", |e| e.back(1), "**bol|**");
+    check("a **b|** c", |e| e.back(1), "a | c");
+    check("**one tw|**", |e| e.back(2), "**one** |");
+    check("**one tw|**", |e| e.back(2).typed("x"), "**one x|**");
+    check("**one tw|**", |e| e.back(3), "**one|**");
+    check("**a**b|", |e| e.back(1), "**a|**");
+    check("**a**b|", |e| e.back(2), "|");
+    check("[site](http://x.y)|", |e| e.back(1), "[sit|](http://x.y)");
+    check("[s](http://x.y)|", |e| e.back(1), "|");
+    check(r"a \*|", |e| e.back(1), "a |");
 }
 
 #[test]
 fn backspace_at_the_start_turns_a_line_into_plain_text() {
-    check("## |Title", |e| drop(e.back(1)), "|Title");
-    check("- |item", |e| drop(e.back(1)), "|item");
-    check("- [ ] |item", |e| drop(e.back(1)), "|item");
-    check("> |said", |e| drop(e.back(1)), "|said");
-    check("# |**T** x", |e| drop(e.back(1)), "|**T** x");
-    check("one\n**|two**", |e| drop(e.back(1)), "one|**two**");
-    check("one\n\n---\n|two", |e| drop(e.back(1)), "one\n\n|two");
-    check("one\n\n---|\ntwo", |e| drop(e.back(1)), "one\n|\ntwo");
-    check("```\n|let x\n```\nz", |e| drop(e.back(1)), "|let x\nz");
-    check(
-        "```\nlet x\n```\n|z",
-        |e| drop(e.back(1)),
-        "```\nlet x|\n```\nz",
-    );
+    check("## |Title", |e| e.back(1), "|Title");
+    check("- |item", |e| e.back(1), "|item");
+    check("- [ ] |item", |e| e.back(1), "|item");
+    check("> |said", |e| e.back(1), "|said");
+    check("# |**T** x", |e| e.back(1), "|**T** x");
+    check("one\n**|two**", |e| e.back(1), "one|**two**");
+    check("one\n\n---\n|two", |e| e.back(1), "one\n\n|two");
+    check("one\n\n---|\ntwo", |e| e.back(1), "one\n|\ntwo");
+    check("```\n|let x\n```\nz", |e| e.back(1), "|let x\nz");
+    check("```\nlet x\n```\n|z", |e| e.back(1), "```\nlet x|\n```\nz");
 }
 
 #[test]
 fn delete_joins_lines_without_their_marks() {
-    let del = |e: &mut Editor| drop(e.act(Action::Delete(false)));
     check("one|\n## two", del, "one|two");
     check("one|\n- **two**", del, "one|**two**");
     check("a|**bold**", del, "a|**old**");
@@ -256,7 +241,6 @@ fn delete_joins_lines_without_their_marks() {
 
 #[test]
 fn deleting_a_selection_keeps_what_is_left_formatted() {
-    let del = |e: &mut Editor| drop(e.act(Action::Delete(false)));
     check("a **bo«ld** c»d", del, "a **bo|**d");
     check("a **«bo»ld** c", del, "a |**ld** c");
     check("a **«bold»** c", del, "a | c");
@@ -271,25 +255,21 @@ fn deleting_a_selection_keeps_what_is_left_formatted() {
 
 #[test]
 fn typing_over_bold_is_bold() {
-    check("a **«bold»** c", |e| drop(e.typed("new")), "a **new|** c");
-    check("a **bo«ld»** c", |e| drop(e.typed("x y")), "a **box y|** c");
-    check("«plain»", |e| drop(e.typed("x")), "x|");
+    check("a **«bold»** c", |e| e.typed("new"), "a **new|** c");
+    check("a **bo«ld»** c", |e| e.typed("x y"), "a **box y|** c");
+    check("«plain»", |e| e.typed("x"), "x|");
 }
 
 #[test]
 fn enter_closes_formatting_on_its_line() {
-    check("**bold|**", |e| drop(e.typed("\nx")), "**bold**\nx|");
-    check("- **bold|**", |e| drop(e.typed("\nx")), "- **bold**\n- x|");
-    check(
-        "**one |two**",
-        |e| drop(e.typed("\n")),
-        "**one** \n**|two**",
-    );
-    check("## |Title", |e| drop(e.typed("\n")), "\n## |Title");
-    check("## Title|", |e| drop(e.typed("\nx")), "## Title\nx|");
-    check("- a\n- |", |e| drop(e.typed("\n")), "- a\n|");
-    check("a\n\n---|", |e| drop(e.typed("x")), "a\n\n---\nx|");
-    check("```\na\n```|", |e| drop(e.typed("x")), "```\na\n```\nx|");
+    check("**bold|**", |e| e.typed("\nx"), "**bold**\nx|");
+    check("- **bold|**", |e| e.typed("\nx"), "- **bold**\n- x|");
+    check("**one |two**", |e| e.typed("\n"), "**one** \n**|two**");
+    check("## |Title", |e| e.typed("\n"), "\n## |Title");
+    check("## Title|", |e| e.typed("\nx"), "## Title\nx|");
+    check("- a\n- |", |e| e.typed("\n"), "- a\n|");
+    check("a\n\n---|", |e| e.typed("x"), "a\n\n---\nx|");
+    check("```\na\n```|", |e| e.typed("x"), "```\na\n```\nx|");
 }
 
 #[test]
@@ -317,24 +297,15 @@ fn arrows_step_over_marks_as_if_they_were_not_there() {
 fn code_fences_are_jumped_over() {
     check(
         "a\n```\n|b\n```\nc",
-        |e| drop(e.step(false)),
+        |e| e.step(false),
         "a|\n```\nb\n```\nc",
     );
-    check(
-        "a|\n```\nb\n```\nc",
-        |e| drop(e.step(true)),
-        "a\n```\n|b\n```\nc",
-    );
-    check(
-        "a\n```\nb|\n```\nc",
-        |e| drop(e.step(true)),
-        "a\n```\nb\n```\n|c",
-    );
+    check("a|\n```\nb\n```\nc", |e| e.step(true), "a\n```\n|b\n```\nc");
+    check("a\n```\nb|\n```\nc", |e| e.step(true), "a\n```\nb\n```\n|c");
 }
 
 #[test]
 fn formatting_a_selection_ignores_the_marks_in_it() {
-    let bold = |e: &mut Editor| drop(e.format(SpanKind::Strong));
     check("a «one» b", bold, "a **«one»** b");
     check("a **«one»** b", bold, "a «one» b");
     check("a «**one**» b", bold, "a «one» b");
@@ -449,7 +420,7 @@ fn random_editing_never_shows_or_loses_anything() {
                     }
                 }
                 6 => {
-                    drop(editor.step(random(2) == 0));
+                    editor.step(random(2) == 0);
                     wanted = Some(before.clone());
                 }
                 _ => {
