@@ -497,7 +497,7 @@ impl Found {
     fn cover(&mut self, range: &Range<usize>, open: &[Option<usize>]) {
         if let Some(Some(index)) = open.last() {
             let content = &mut self.spans[*index].content;
-            if content.is_empty() {
+            if content.start == content.end {
                 *content = range.clone();
             } else {
                 content.end = content.end.max(range.end);
