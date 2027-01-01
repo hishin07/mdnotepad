@@ -843,6 +843,68 @@ mod editor_tests {
     }
 
     #[test]
+    fn text_is_copied_clean_and_pastes_back_formatted() {
+        let ctx = ctx_with_fonts();
+        let hidden = |text: &str| {
+            let mut app = app_with_text(text);
+            app.show_marks = false;
+            app
+        };
+        let paste = |app: &mut RustdownApp, pasted: &str| {
+            let mut input = crate::diagnostics::diagnostics_raw_input();
+            input.events.push(egui::Event::Paste(pasted.to_owned()));
+            let _ = editor_frame_with(&ctx, app, input);
+        };
+        let mut app = hidden("un **gras** et [lien](x.fr)\n\nfin ");
+        // `gras` with its closing marks only, as the mouse takes it.
+        focused_with_selection(&ctx, &mut app, 5..11);
+        app.execute(AppCommand::Copy, &ctx);
+        let out = editor_frame(&ctx, &mut app);
+        assert_eq!(copied(&out), ["gras"]);
+        let end = text(&app).chars().count();
+        focused_with_selection(&ctx, &mut app, end..end);
+        paste(&mut app, "gras");
+        assert_eq!(text(&app), "un **gras** et [lien](x.fr)\n\nfin **gras**");
+
+        // The same word from elsewhere, or other text: as it is.
+        app.copied = None;
+        app.tab_mut().doc.text = Arc::new("a ".to_owned());
+        app.tab_mut().doc.bump_edit_seq();
+        focused_with_selection(&ctx, &mut app, 2..2);
+        paste(&mut app, "gras");
+        assert_eq!(text(&app), "a gras");
+
+        // Cut: clean too, and back with its link.
+        let mut app = hidden("un [lien](x.fr) la");
+        focused_with_selection(&ctx, &mut app, 3..15);
+        app.execute(AppCommand::Cut, &ctx);
+        let out = editor_frame(&ctx, &mut app);
+        assert_eq!(copied(&out), ["lien"]);
+        assert_eq!(text(&app), "un  la");
+        paste(&mut app, "lien");
+        assert_eq!(text(&app), "un [lien](x.fr) la");
+
+        // A table's cells, whose source shows while selected.
+        let table = "| A | **B** |\n|---|---|\n| 1 | 2 |\n";
+        let mut app = hidden(table);
+        focused_with_selection(&ctx, &mut app, 0..table.len());
+        app.execute(AppCommand::Cut, &ctx);
+        let out = editor_frame(&ctx, &mut app);
+        assert_eq!(copied(&out), ["A\tB\n1\t2\n"]);
+        assert_eq!(text(&app), "");
+        paste(&mut app, "A\tB\n1\t2\n");
+        assert_eq!(text(&app), table);
+
+        // Raw view: the Markdown is the text.
+        let mut app = app_with_text("**a**");
+        app.mode = crate::Mode::Raw;
+        focused_with_selection(&ctx, &mut app, 0..5);
+        app.execute(AppCommand::Copy, &ctx);
+        let out = editor_frame(&ctx, &mut app);
+        assert_eq!(copied(&out), ["**a**"]);
+    }
+
+    #[test]
     fn menu_copy_cut_undo_redo_act_on_the_editor() {
         let ctx = ctx_with_fonts();
         let mut app = app_with_text("hello world");

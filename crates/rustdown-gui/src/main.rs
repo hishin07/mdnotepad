@@ -400,6 +400,9 @@ struct RustdownApp {
     recent_files: Vec<PathBuf>,
     /// A pasted image waiting to be saved (see `clipboard`).
     pending_image: Option<clipboard::PendingImage>,
+    /// What was last copied here (the clipboard itself keeps it on
+    /// Windows; see `clipboard`).
+    copied: Option<live_format::Copied>,
     /// The note showing (see `toast`): its text and when it appeared.
     toast: Option<(String, f64)>,
     /// Ctrl+V was down in the previous frame (see `clipboard`).
@@ -486,6 +489,7 @@ impl Default for RustdownApp {
             ctrl_v_down: false,
             toast: None,
             pending_image: None,
+            copied: None,
             session_changed_at: None,
             last_shown: None,
             switched_at: None,

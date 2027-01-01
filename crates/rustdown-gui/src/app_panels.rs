@@ -350,6 +350,9 @@ impl RustdownApp {
             }
         }
         if ui.ctx().memory(|memory| memory.has_focus(editor_id)) {
+            if !hide_marks {
+                self.paste_own_markdown(ui);
+            }
             self.word_keys(ui);
         }
         let scroll_to_caret = std::mem::take(&mut self.editor_ops.scroll_to_caret);

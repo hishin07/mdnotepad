@@ -464,29 +464,59 @@ fn global_copy(bytes: &[u8]) -> Option<*mut core::ffi::c_void> {
     }
 }
 
-/// Put `html` (in "HTML Format", see `md::clipboard_html`) and `text` on
-/// the clipboard together: apps that take formatting paste the HTML, the
-/// others the text.
+/// Our own clipboard format: the Markdown of what was copied (UTF-8).
+/// Other apps do not look at it.
+const MARKDOWN_FORMAT: &str = "MdNotePad Markdown";
+
+/// The Markdown one of our windows has on the clipboard, as long as no
+/// other app has copied something since.
+pub(crate) fn clipboard_markdown() -> Option<String> {
+    let _open = OpenedClipboard::open()?;
+    let mut bytes = clipboard_bytes(clipboard_format(MARKDOWN_FORMAT))?;
+    let end = bytes.iter().position(|&byte| byte == 0)?;
+    bytes.truncate(end);
+    String::from_utf8(bytes).ok()
+}
+
+/// Put `text` on the clipboard, and with it `html` (in "HTML Format", see
+/// `md::clipboard_html`) for the apps that take formatting, and `markdown`
+/// for ourselves.
 #[allow(unsafe_code)]
-pub(crate) fn set_clipboard_html_and_text(html: &str, text: &str) -> io::Result<()> {
-    let Some(_open) = OpenedClipboard::open() else {
+pub(crate) fn set_clipboard(
+    text: &str,
+    html: Option<&str>,
+    markdown: Option<&str>,
+) -> io::Result<()> {
+    // Another app may be looking at it just now.
+    let mut open = OpenedClipboard::open();
+    for _ in 0..5 {
+        if open.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        open = OpenedClipboard::open();
+    }
+    let Some(_open) = open else {
         return Err(io::Error::last_os_error());
     };
     // SAFETY: the clipboard is open.
     if unsafe { EmptyClipboard() } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let mut html_bytes = html.as_bytes().to_vec();
-    html_bytes.push(0);
+    let with_end = |text: &str| [text.as_bytes(), &[0]].concat();
     let text_bytes: Vec<u8> = text
         .encode_utf16()
         .chain(Some(0))
         .flat_map(u16::to_le_bytes)
         .collect();
-    for (format, bytes) in [
-        (clipboard_format("HTML Format"), html_bytes),
-        (u32::from(CF_UNICODETEXT), text_bytes),
-    ] {
+    let mut formats = vec![(u32::from(CF_UNICODETEXT), text_bytes)];
+    if let Some(html) = html {
+        formats.push((clipboard_format("HTML Format"), with_end(html)));
+    }
+    if let Some(markdown) = markdown {
+        formats.push((clipboard_format(MARKDOWN_FORMAT), with_end(markdown)));
+    }
+    for (format, bytes) in formats {
         let Some(handle) = global_copy(&bytes) else {
             return Err(io::Error::last_os_error());
         };

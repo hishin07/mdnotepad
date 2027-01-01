@@ -1,8 +1,11 @@
 //! The editor's clipboard extras.
 //!
 //! - Edit → Copy as formatted text (Ctrl+Shift+C): the selection, or the
-//!   whole document, as HTML (for email and Word) together with the
-//!   Markdown as plain text.
+//!   whole document, as HTML (for email and Word) together with the text
+//!   as one sees it.
+//! - Ctrl+C in the formatted view: only the text as one sees it
+//!   (`live_format::Copied`).  Both keep the Markdown beside it, in a
+//!   clipboard format of our own, so that it pastes back formatted.
 //! - Pasting an image (Edit → Paste image, or Ctrl+V when the clipboard
 //!   holds an image and no text): a dialog shows it and offers to save
 //!   it; the user picks the file (suggested: the folder of the file being
@@ -12,11 +15,11 @@
 //!   document's folder or below, else a `file:///` URL.
 
 use crate::lang::{tr, trf};
-use std::{path::Path, sync::Arc};
+use std::{ops::Range, path::Path, sync::Arc};
 
 use eframe::egui;
 
-use crate::RustdownApp;
+use crate::{RustdownApp, live_format::Copied};
 
 /// The pixels of a 24- or 32-bit device-independent bitmap (`dib`: a
 /// `BITMAPINFOHEADER`, colour masks for `BI_BITFIELDS`, then the rows) as
@@ -153,24 +156,82 @@ impl RustdownApp {
         } else {
             0..0
         };
-        let markdown = if selected.is_empty() {
-            text.as_str()
+        let select = if selected.is_empty() {
+            0..text.len()
         } else {
-            let start = crate::edit_ops::char_to_byte(&text, selected.start);
-            let end = crate::edit_ops::char_to_byte(&text, selected.end);
-            text.get(start..end).unwrap_or(text.as_str())
+            crate::edit_ops::char_to_byte(&text, selected.start)
+                ..crate::edit_ops::char_to_byte(&text, selected.end)
         };
+        let copied = if self.formatted_view_too_large() {
+            Copied {
+                plain: text[select.clone()].to_owned(),
+                markdown: None,
+            }
+        } else {
+            self.tab_mut()
+                .doc
+                .formatted_analysis()
+                .copied(&text, &select)
+        };
+        let markdown = copied.markdown.as_deref().unwrap_or(&text[select]);
         let html = crate::md::clipboard_html(&crate::md::to_html(markdown));
-        #[cfg(windows)]
-        match crate::win_ffi::set_clipboard_html_and_text(&html, markdown) {
+        match self.put_on_clipboard(ctx, copied, Some(&html)) {
             Ok(()) => self.notify(ctx, tr("Copied as formatted text.")),
             Err(err) => self.tab_mut().error = Some(trf("Couldn't copy: {}", &[&err])),
         }
-        #[cfg(not(windows))]
-        {
-            let _ = html;
-            ctx.copy_text(markdown.to_owned());
+    }
+
+    /// Ctrl+C and Ctrl+X in the formatted view: bytes `select` as one sees
+    /// them, without Markdown, and for ourselves with their formatting.
+    pub(crate) fn copy_clean(&mut self, ctx: &egui::Context, select: &Range<usize>) {
+        let text = Arc::clone(&self.tab().doc.text);
+        let analysis = self.tab_mut().doc.formatted_analysis();
+        let copied = analysis.copied(&text, select);
+        if let Err(err) = self.put_on_clipboard(ctx, copied, None) {
+            self.tab_mut().error = Some(trf("Couldn't copy: {}", &[&err]));
         }
+    }
+
+    fn put_on_clipboard(
+        &mut self,
+        ctx: &egui::Context,
+        copied: Copied,
+        html: Option<&str>,
+    ) -> std::io::Result<()> {
+        // Tests leave the real clipboard alone.
+        #[cfg(windows)]
+        if !cfg!(test) {
+            return crate::win_ffi::set_clipboard(&copied.plain, html, copied.markdown.as_deref());
+        }
+        let _ = html;
+        ctx.copy_text(copied.plain.clone());
+        self.copied = Some(copied);
+        Ok(())
+    }
+
+    /// The Markdown of the text being pasted, when it was copied in one of
+    /// our windows.
+    pub(crate) fn own_markdown(&self, pasted: &str) -> Option<String> {
+        #[cfg(windows)]
+        if !cfg!(test) {
+            return crate::win_ffi::clipboard_markdown();
+        }
+        let copied = self.copied.as_ref()?;
+        let same = copied.plain.replace("\r\n", "\n") == pasted.replace("\r\n", "\n");
+        copied.markdown.clone().filter(|_| same)
+    }
+
+    /// Where the marks show, what was copied here pastes as its Markdown.
+    pub(crate) fn paste_own_markdown(&self, ui: &egui::Ui) {
+        ui.input_mut(|input| {
+            for event in &mut input.events {
+                if let egui::Event::Paste(pasted) = event
+                    && let Some(markdown) = self.own_markdown(pasted)
+                {
+                    *pasted = markdown;
+                }
+            }
+        });
     }
 
     /// Take the clipboard's image for the paste dialog (see the module

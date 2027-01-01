@@ -31,6 +31,10 @@ use eframe::egui::{
 };
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
+#[path = "copied.rs"]
+mod copied;
+pub(crate) use copied::Copied;
+
 /// Font size of hidden marks.  egui does not clamp font sizes (tested down
 /// to 1e-6): a glyph still gets laid out, so the char ↔ caret mapping
 /// holds, and at this size even 1000 marks in a row advance less than a
@@ -53,7 +57,13 @@ const CODE_FONT_SCALE: f32 = crate::ui_style::MONOSPACE_SCALE;
 const INDENT_FONT_SCALE: f32 = 0.65;
 /// Task brackets (`[ ]`): monospace at this fraction of the body size, a
 /// little wider than the checkbox painted over them.
-const TASK_FONT_SCALE: f32 = 0.5;
+const TASK_FONT_SCALE: f32 = 0.64;
+/// The number of a list item (bold), and the space after it (monospace).
+const NUMBER_FONT_SCALE: f32 = 1.08;
+const NUMBER_GAP_SCALE: f32 = 0.85;
+/// Height of a list item's first row, in body-text rows: what is more
+/// than one is space above it.
+const LIST_ROW_SCALE: f32 = 1.35;
 /// Horizontal room per quote level (bar + gaps), in body sizes.
 const QUOTE_INDENT_EM: f32 = 1.0;
 /// Quote bar: left margin in body sizes, and width (as the preview).
@@ -84,7 +94,8 @@ mod flag {
     /// Syntax: hidden off the caret's lines.
     pub const MARK: u16 = 1 << 11;
     /// With `MARK`: invisible but keeps its width; an overlay is painted
-    /// there (list bullet, task checkbox).
+    /// there (list bullet, task checkbox).  Without `MARK`: the number of
+    /// a list item, or with `TASK` the space after it.
     pub const BOX: u16 = 1 << 12;
     /// Info string (language) of a code fence.
     pub const FENCE_INFO: u16 = 1 << 13;
@@ -638,6 +649,9 @@ fn scan_events(text: &str, flags: &mut [u16], found: &mut Found) {
                     }
                     Tag::Item => {
                         let bullet = hide_bullet(bytes, flags, range.start);
+                        if bullet.is_none() {
+                            number_marker(bytes, flags, range.start);
+                        }
                         items.push(bullet.map(|byte| {
                             let depth = list_depth.saturating_sub(1).min(u8::MAX.into()) as u8;
                             found.decorations.push((byte, Decoration::Bullet { depth }));
@@ -858,6 +872,26 @@ fn hide_bullet(bytes: &[u8], flags: &mut [u16], start: usize) -> Option<usize> {
     Some(pos)
 }
 
+/// Flag the number (`1.`) of the list item at or after `start`, and the
+/// space after it.
+fn number_marker(bytes: &[u8], flags: &mut [u16], start: usize) {
+    let after = |mut pos: usize, wanted: fn(&u8) -> bool| {
+        while bytes.get(pos).is_some_and(wanted) {
+            pos += 1;
+        }
+        pos
+    };
+    let first = after(start, |b| *b == b' ');
+    let sign = after(first, u8::is_ascii_digit);
+    if sign == first || !matches!(bytes.get(sign), Some(b'.' | b')')) {
+        return;
+    }
+    flags[first..=sign].fill(flag::BOX);
+    if bytes.get(sign + 1) == Some(&b' ') {
+        flags[sign + 1] = flag::BOX | flag::TASK;
+    }
+}
+
 /// End of the bullet at `pos` and the spaces after it (up to 4).
 fn bullet_end(bytes: &[u8], pos: usize) -> usize {
     let mut end = pos + 1;
@@ -1072,7 +1106,8 @@ impl Analysis {
     #[must_use]
     pub fn is_box(&self, byte: usize) -> bool {
         let run = self.runs.partition_point(|run| run.0 as usize <= byte);
-        run > 0 && self.runs[run - 1].1 & flag::BOX != 0
+        let of_box = flag::BOX | flag::MARK;
+        run > 0 && self.runs[run - 1].1 & of_box == of_box
     }
 
     /// The inline formatting, outer spans first.
@@ -1188,6 +1223,8 @@ pub struct FormatStyle {
     headings: [(Color32, f32); 6],
     body_row: f32,
     small_row: f32,
+    /// First row of a list item, with the space above it.
+    list_row: f32,
 }
 
 impl FormatStyle {
@@ -1252,6 +1289,7 @@ impl FormatStyle {
             headings,
             body_row,
             small_row: (body_row * 0.5).round(),
+            list_row: (body_row * LIST_ROW_SCALE).round(),
         }
     }
 
@@ -1274,7 +1312,9 @@ impl FormatStyle {
         let mark = flags & flag::MARK != 0;
         if mark && !revealed {
             if flags & flag::BOX != 0 {
-                return TextFormat::simple(self.box_font(flags), Color32::TRANSPARENT);
+                let mut hidden = TextFormat::simple(self.box_font(flags), Color32::TRANSPARENT);
+                hidden.line_height = Some(self.list_row);
+                return hidden;
             }
             let mut hidden =
                 TextFormat::simple(FontId::proportional(HIDDEN_FONT_SIZE), Color32::TRANSPARENT);
@@ -1284,6 +1324,19 @@ impl FormatStyle {
                 Spacer::Body => Some(self.body_row),
             };
             return hidden;
+        }
+
+        if flags & flag::BOX != 0 && !mark {
+            // The number of a list item, or the space after it.
+            let font = if flags & flag::TASK != 0 {
+                FontId::monospace(self.body_size * NUMBER_GAP_SCALE)
+            } else {
+                let family = self.bold.as_ref().unwrap_or(&self.regular);
+                FontId::new(self.body_size * NUMBER_FONT_SCALE, family.clone())
+            };
+            let mut number = TextFormat::simple(font, crate::md::strengthen_color(self.text));
+            number.line_height = Some(self.list_row);
+            return number;
         }
 
         let level = usize::from(flags & flag::HEADING);
@@ -1335,6 +1388,9 @@ impl FormatStyle {
         }
         if flags & flag::CODE != 0 {
             format.background = self.code_bg;
+        }
+        if flags & flag::BOX != 0 {
+            format.line_height = Some(self.list_row);
         }
         format.italics = flags & flag::EMPH != 0;
         format.color = color;
@@ -1679,8 +1735,8 @@ pub fn diagram_top(galley: &egui::Galley, analysis: &Analysis, index: usize) -> 
 pub enum OverlayKind {
     /// The line through struck text, along the rect's top edge.
     Strike(Color32),
-    /// A list bullet (`•`, `◦`, `▪` by depth, as the preview).
-    Bullet(&'static str),
+    /// A list bullet: a disc, a circle or a square by depth.
+    Bullet(u8),
     /// A task checkbox; clicking it toggles the char at `toggle_byte`.
     Checkbox { checked: bool, toggle_byte: usize },
     /// A horizontal rule across the editor at the rect's vertical centre.
@@ -1785,7 +1841,7 @@ pub fn place_overlays(
                     }),
                 _ if revealed => None,
                 Decoration::Bullet { depth } => rows.chars_rect(at..at + 1).map(|rect| Overlay {
-                    kind: OverlayKind::Bullet(bullet_glyph(depth)),
+                    kind: OverlayKind::Bullet(depth),
                     rect,
                 }),
                 Decoration::Checkbox {
@@ -1994,12 +2050,27 @@ fn table_grid(
     });
 }
 
-const fn bullet_glyph(depth: u8) -> &'static str {
-    match depth {
-        0 => "\u{2022}",
-        1 => "\u{25E6}",
-        _ => "\u{25AA}",
+/// The middle of the text in `rect`, a marker's: a list item's row has its
+/// space above the text.
+fn marker_center(rect: Rect, style: &FormatStyle) -> Pos2 {
+    let center = rect.center();
+    if (rect.height() - style.list_row).abs() > 1.0 {
+        return center;
     }
+    egui::pos2(center.x, style.body_row.mul_add(-0.5, rect.bottom()))
+}
+
+fn paint_bullet(painter: &Painter, rect: Rect, depth: u8, style: &FormatStyle) {
+    let center = marker_center(rect, style);
+    let em = style.body_size;
+    match depth {
+        0 => painter.circle_filled(center, 0.2 * em, style.text),
+        1 => painter.circle_stroke(center, 0.18 * em, Stroke::new(0.1 * em, style.text)),
+        _ => {
+            let square = Rect::from_center_size(center, egui::Vec2::splat(0.35 * em));
+            painter.rect_filled(square, 0.0, style.text)
+        }
+    };
 }
 
 /// Paint `overlays` of a galley drawn at `origin`: code-block backgrounds
@@ -2064,15 +2135,7 @@ pub fn paint_overlays(
             OverlayKind::QuoteBar => {
                 painter.rect_filled(rect, 1.0, style.weak);
             }
-            OverlayKind::Bullet(glyph) => {
-                painter.text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    glyph,
-                    FontId::proportional(style.body_size),
-                    style.text,
-                );
-            }
+            OverlayKind::Bullet(depth) => paint_bullet(painter, rect, depth, style),
             OverlayKind::Checkbox { checked, .. } => paint_checkbox(painter, rect, checked, style),
         }
     }
@@ -2082,8 +2145,8 @@ pub fn paint_overlays(
 /// The square of a checkbox drawn in `rect` (the `[ ]` chars).
 #[must_use]
 pub fn checkbox_square(rect: Rect, style: &FormatStyle) -> Rect {
-    let side = (style.body_size * 0.7).min(rect.height()).round();
-    Rect::from_center_size(rect.center(), egui::vec2(side, side))
+    let side = (style.body_size * 0.95).min(rect.height()).round();
+    Rect::from_center_size(marker_center(rect, style), egui::vec2(side, side))
 }
 
 fn paint_checkbox(painter: &Painter, rect: Rect, checked: bool, style: &FormatStyle) {
@@ -2508,8 +2571,8 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                OverlayKind::Bullet("\u{2022}"),
-                OverlayKind::Bullet("\u{25E6}"),
+                OverlayKind::Bullet(0),
+                OverlayKind::Bullet(1),
                 OverlayKind::Checkbox {
                     checked: false,
                     toggle_byte: todo

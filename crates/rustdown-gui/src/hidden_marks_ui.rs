@@ -290,6 +290,39 @@ impl RustdownApp {
         state.store(ctx, id);
     }
 
+    /// What to paste for `pasted` at the caret: its Markdown, if it was
+    /// copied here and formatting makes sense there.
+    fn markdown_to_paste(&mut self, ctx: &egui::Context, pasted: &str) -> Option<String> {
+        let markdown = self.own_markdown(pasted)?;
+        let select = self.selected_bytes(ctx);
+        let text = Arc::clone(&self.tab().doc.text);
+        let analysis = self.tab_mut().doc.formatted_analysis();
+        if analysis.in_code_block(select.start) {
+            return None;
+        }
+        // Inside formatted text, what is pasted takes the formatting there.
+        let inside = analysis
+            .spans()
+            .iter()
+            .any(|span| span.content.start < select.start && select.end < span.content.end);
+        if inside {
+            return None;
+        }
+        // A line that would not show as what was copied: plain.
+        if !pasted.contains('\n') {
+            let whole = format!("{}{markdown}{}", &text[..select.start], &text[select.end..]);
+            let new = crate::live_format::analyze(&whole);
+            let end = select.start + markdown.len();
+            let shown = new.copied(&whole, &(select.start..end)).plain;
+            let kept = new.copied(&whole, &(0..select.start)).plain
+                == analysis.copied(&text, &(0..select.start)).plain;
+            if shown != pasted || !kept {
+                return None;
+            }
+        }
+        Some(markdown)
+    }
+
     /// Before the editor reads this frame's input: do the edits that touch
     /// hidden marks here, and take their events away.
     pub(crate) fn hidden_mark_keys(&mut self, ui: &egui::Ui) {
@@ -299,11 +332,40 @@ impl RustdownApp {
         if !waiting.is_empty() {
             ui.input_mut(|input| drop(input.events.splice(0..0, waiting)));
         }
-        let events = ui.input(|input| input.events.clone());
+        let mut events = ui.input(|input| input.events.clone());
         let mut stopped = None;
         let mut handled = vec![false; events.len()];
         let mut done_any = false;
-        for (index, event) in events.iter().enumerate() {
+        for index in 0..events.len() {
+            if matches!(events[index], Event::Copy | Event::Cut) {
+                let select = self.selected_bytes(&ctx);
+                if !select.is_empty() {
+                    self.copy_clean(&ctx, &select);
+                    if matches!(events[index], Event::Copy) {
+                        handled[index] = true;
+                        done_any = true;
+                        continue;
+                    }
+                    // Copied: what is left of a cut is a deletion.
+                    events[index] = Event::Key {
+                        key: Key::Delete,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    };
+                    let event = events[index].clone();
+                    ui.input_mut(|input| input.events[index] = event);
+                }
+            }
+            if let Event::Paste(pasted) = &events[index]
+                && let Some(markdown) = self.markdown_to_paste(&ctx, pasted)
+            {
+                let event = Event::Paste(markdown);
+                ui.input_mut(|input| input.events[index] = event.clone());
+                events[index] = event;
+            }
+            let event = &events[index];
             let Some(action) = action_of(event) else {
                 if moves_caret(event) {
                     stopped = Some(index);
@@ -337,9 +399,6 @@ impl RustdownApp {
                 stopped = Some(index);
                 break;
             };
-            if matches!(event, Event::Cut) {
-                ctx.copy_text(text[select].to_owned());
-            }
             self.apply_outcome(&ctx, outcome);
             self.editor_ops.scroll_to_caret = true;
             handled[index] = true;
