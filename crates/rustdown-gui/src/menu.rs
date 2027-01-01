@@ -141,7 +141,7 @@ impl Trailing {
     /// The shortcut of `cmd`, if it has one.
     pub(crate) fn shortcut_of(ctx: &egui::Context, cmd: &AppCommand) -> Self {
         cmd.shortcut().map_or(Self::Nothing, |shortcut| {
-            Self::Shortcut(crate::lang::keys(ctx, &shortcut))
+            Self::Shortcut(crate::lang::keys(ctx, shortcut))
         })
     }
 }

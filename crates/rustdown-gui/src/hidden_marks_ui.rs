@@ -526,7 +526,7 @@ impl RustdownApp {
                     let chosen = sections
                         .iter()
                         .find(|(_, name, _)| dialog.address.strip_prefix('#') == Some(name))
-                        .map_or(tr("Choose…"), |(title, _, _)| title.as_str());
+                        .map_or_else(|| tr("Choose…"), |(title, _, _)| title.as_str());
                     egui::ComboBox::from_id_salt("link_section")
                         .width(ui.available_width())
                         .selected_text(chosen)

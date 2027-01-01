@@ -283,7 +283,7 @@ impl RustdownApp {
 fn label_with_shortcut(ctx: &egui::Context, cmd: MdCommand) -> String {
     let label = tr(command_label(cmd));
     match AppCommand::Format(cmd).shortcut() {
-        Some(shortcut) => format!("{label} ({})", crate::lang::keys(ctx, &shortcut)),
+        Some(shortcut) => format!("{label} ({})", crate::lang::keys(ctx, shortcut)),
         None => label.to_owned(),
     }
 }
@@ -520,7 +520,7 @@ fn add_lines_button(ui: &mut egui::Ui) -> egui::Response {
         Some(shortcut) => format!(
             "{} ({})",
             tr(crate::add_lines::LABEL),
-            crate::lang::keys(ui.ctx(), &shortcut)
+            crate::lang::keys(ui.ctx(), shortcut)
         ),
         None => tr(crate::add_lines::LABEL).to_owned(),
     };

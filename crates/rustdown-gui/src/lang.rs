@@ -39,8 +39,8 @@ fn fill(text: &str, values: &[&dyn Display]) -> String {
 }
 
 /// A shortcut as the keys are labelled (`Ctrl+Maj+P`).
-pub(crate) fn keys(ctx: &egui::Context, shortcut: &egui::KeyboardShortcut) -> String {
-    let keys = ctx.format_shortcut(shortcut);
+pub(crate) fn keys(ctx: &egui::Context, shortcut: egui::KeyboardShortcut) -> String {
+    let keys = ctx.format_shortcut(&shortcut);
     if cfg!(test) { keys } else { french_keys(&keys) }
 }
 
@@ -506,7 +506,7 @@ mod tests {
                 let skipped = name.ends_with("_tests.rs")
                     || name.starts_with("explorer")
                     || name == "lang.rs"
-                    || !name.ends_with(".rs");
+                    || path.extension().is_none_or(|ext| ext != "rs");
                 if skipped {
                     continue;
                 }
