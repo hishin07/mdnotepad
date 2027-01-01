@@ -145,6 +145,7 @@ impl MouseSelect {
     /// This pass's selection by mouse, in place of the editor's; `cursor`
     /// is what the editor made of it.  `analysis`: the formatting, when its
     /// marks are hidden.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn update(
         &mut self,
         ui: &egui::Ui,

@@ -41,7 +41,7 @@ pub struct UserPreferences {
     pub word_wrap: bool,
     /// Settings → Open files in: a new window each, not a tab.
     pub new_windows: bool,
-    /// Settings → When MdNotePad starts: continue the previous session.
+    /// Settings → When `MdNotePad` starts: continue the previous session.
     pub continue_session: bool,
     /// Which defaults the file was last brought up to (see
     /// [`Self::leave_removed_features`]); 0 in files from before it.

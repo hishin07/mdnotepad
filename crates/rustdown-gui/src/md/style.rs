@@ -231,7 +231,8 @@ mod tests {
     fn font_scales_step_down_from_h1_and_stay_above_the_text() {
         // As Windows' Notepad has them.
         assert!((HEADING_FONT_SCALES[0] - 2.4).abs() < f32::EPSILON, "H1");
-        assert!(HEADING_FONT_SCALES[5] > 1.0, "H6");
+        let smallest = HEADING_FONT_SCALES.iter().copied().fold(9.0, f32::min);
+        assert!(smallest > 1.0, "H6");
         for pair in HEADING_FONT_SCALES.windows(2) {
             assert!(pair[0] - pair[1] > 0.1, "{pair:?}");
         }

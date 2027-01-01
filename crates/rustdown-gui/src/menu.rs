@@ -1674,13 +1674,12 @@ mod tests {
             assert_no_missing_glyphs(&ui.ctx, &output);
         }
         // The first item of each menu starts right after the margin.
-        for (opener, first) in [(Opener::Title("File"), "New tab")] {
-            let output = open_popup(&mut ui, &mut app, opener);
-            let label = text_box(&output, first);
-            let popup = popup_rect(&ui.ctx, label.center());
-            let row_center = popup.top() + margin.top + MENU_ROW_HEIGHT / 2.0;
-            assert!((label.center().y - row_center).abs() <= 1.0, "{opener:?}");
-        }
+        let (opener, first) = (Opener::Title("File"), "New tab");
+        let output = open_popup(&mut ui, &mut app, opener);
+        let label = text_box(&output, first);
+        let popup = popup_rect(&ui.ctx, label.center());
+        let row_center = popup.top() + margin.top + MENU_ROW_HEIGHT / 2.0;
+        assert!((label.center().y - row_center).abs() <= 1.0, "{opener:?}");
     }
 
     #[test]

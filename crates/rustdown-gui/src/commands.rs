@@ -84,7 +84,7 @@ pub(crate) enum AppCommand {
     ToggleMarks,
     /// Settings → Open files in: a new window, or a tab.
     SetNewWindows(bool),
-    /// Settings → When MdNotePad starts.
+    /// Settings → When `MdNotePad` starts.
     SetContinueSession(bool),
     /// Edit → Remove extra empty lines.
     RemoveExtraLines,

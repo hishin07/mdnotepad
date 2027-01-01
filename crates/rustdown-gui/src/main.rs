@@ -351,7 +351,7 @@ struct RustdownApp {
     mouse_select: mouse_select::MouseSelect,
     /// Settings → Open files in: each launch has its own window.
     new_windows: bool,
-    /// Settings → When MdNotePad starts: bring the last session back.
+    /// Settings → When `MdNotePad` starts: bring the last session back.
     continue_session: bool,
     /// This start brings the last session back.
     reopens_session: bool,
