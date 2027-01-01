@@ -100,7 +100,7 @@ impl Default for NavState {
 const ROW_MARGIN_X: i8 = 6;
 const NAV_PANEL_MIN_WIDTH: f32 = 140.0;
 const NAV_PANEL_DEFAULT_WIDTH: f32 = 220.0;
-const NAV_PANEL_MAX_WIDTH: f32 = 296.0;
+const NAV_PANEL_MAX_WIDTH: f32 = 320.0;
 const NAV_INDENT_PX: f32 = 12.0;
 const NAV_TOGGLE_SLOT_PX: f32 = 12.0;
 
@@ -495,7 +495,9 @@ fn render_heading_row(
         egui::Color32::TRANSPARENT
     };
     // Within the row's margins: a wider row would widen the panel.
-    let row_width = (ui.available_width() - 2.0 * f32::from(ROW_MARGIN_X)).max(0.0);
+    let row_width = 2.0f32
+        .mul_add(-f32::from(ROW_MARGIN_X), ui.available_width())
+        .max(0.0);
     // Where the expand / collapse arrow is, if the row has one.
     let mut arrow_rect = None;
     let inner = egui::Frame::new()
