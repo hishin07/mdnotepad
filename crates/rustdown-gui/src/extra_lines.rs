@@ -43,7 +43,7 @@ fn squeezed(text: &str, caret: usize, analysis: Option<&Analysis>) -> (String, u
         } else {
             out.push_str(waiting.take().unwrap_or_default());
             if caret < at + line.len() {
-                new_caret.get_or_insert(out.len() + caret.saturating_sub(at));
+                new_caret.get_or_insert_with(|| out.len() + caret.saturating_sub(at));
             }
             out.push_str(line);
         }
