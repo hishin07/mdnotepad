@@ -6,7 +6,7 @@ use eframe::egui;
 use crate::RustdownApp;
 
 /// How long a note shows, in seconds.
-const SHOW_SECONDS: f64 = 4.0;
+const SHOW_SECONDS: f64 = 7.0;
 /// It fades out over its last this many seconds.
 const FADE_SECONDS: f64 = 0.6;
 

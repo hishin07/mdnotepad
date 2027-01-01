@@ -86,6 +86,8 @@ pub(crate) enum AppCommand {
     SetNewWindows(bool),
     /// Settings → When MdNotePad starts.
     SetContinueSession(bool),
+    /// Edit → Remove extra empty lines.
+    RemoveExtraLines,
     /// Edit → Add 30 lines, and its toolbar button.
     AddLines,
     /// View → Spell check.
@@ -321,6 +323,7 @@ impl RustdownApp {
                 self.word_wrap = !self.word_wrap;
                 self.save_preferences();
             }
+            AppCommand::RemoveExtraLines => self.remove_extra_lines(ctx),
             AppCommand::AddLines => self.add_lines(ctx),
             AppCommand::SetNewWindows(on) => {
                 self.new_windows = on;

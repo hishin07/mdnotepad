@@ -107,6 +107,7 @@ pub(crate) const EDIT_MENU_GROUPS: [&[(&str, AppCommand)]; 4] = [
         ("Select all", AppCommand::SelectAll),
         ("Insert time/date", AppCommand::InsertTimeDate),
         (crate::add_lines::LABEL, AppCommand::AddLines),
+        (crate::extra_lines::LABEL, AppCommand::RemoveExtraLines),
     ],
 ];
 

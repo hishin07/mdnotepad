@@ -92,6 +92,8 @@ pub(crate) struct Tab {
     pub(crate) editor_scroll_id: Option<egui::Id>,
     /// Misspellings found in this document (see `spell`).
     pub(crate) spelling: crate::spell::TabSpelling,
+    /// The note about extra empty lines was given, if it was due.
+    pub(crate) extra_lines_checked: bool,
 }
 
 impl Default for Tab {
@@ -112,6 +114,7 @@ impl Default for Tab {
             preview_style_cache: PreviewStyleCache::default(),
             editor_scroll_id: None,
             spelling: crate::spell::TabSpelling::default(),
+            extra_lines_checked: false,
         }
     }
 }

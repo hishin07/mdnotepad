@@ -39,6 +39,7 @@ mod explorer;
 mod explorer_fs;
 mod explorer_tree;
 mod explorer_ui;
+mod extra_lines;
 mod focus_mode;
 mod format;
 mod format_toolbar;
@@ -698,6 +699,7 @@ impl eframe::App for RustdownApp {
         self.show_image_paste_dialog(ctx);
         self.show_quick_open(ctx);
         self.show_focus_hint(ctx);
+        self.note_extra_lines(ctx);
         self.show_toast(ctx);
         if !self.focus_mode {
             title_bar::show_resize_edges(ctx);

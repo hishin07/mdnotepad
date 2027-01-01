@@ -26,6 +26,7 @@ This repo is **MdNotePad** (`MdNotePad.exe`), a native (non-webview) Notepad-sty
   - `src/nav/panel.rs` / `src/nav/outline.rs` — outline panel and heading extraction
   - `src/live_format.rs` — the editor's default formatted view: Markdown laid out like the preview, syntax marks hidden (near-zero font size) except on the caret's lines, bullets / checkboxes / quote bars / rules / code backgrounds / table grids painted as overlays, table cells lined up into columns with measured leading space (Edit mode); `src/editor.rs` builds and caches the editor galley for it or for the raw view (Raw and Split modes, and Edit for files over 512 KB: one monospace font, one size, one colour)
   - `src/links.rs` — following links (Ctrl+click, right-click): web, sections of the document (`#name`), text files next to it; nothing else is opened
+  - `src/extra_lines.rs` — Edit → Remove extra empty lines, and the note on opening a file that Windows' Notepad filled with them
   - `src/mouse_select.rs` — double / triple click and dragging by words or lines, at the press and within Windows' double-click time (egui's own selection is replaced)
   - `src/add_lines.rs` — Edit → Add 30 lines and its toolbar button
   - Not offered in this fork, code kept close to upstream: the Split and Preview modes (only `-s` / `-p`), the Explorer panel, Format document, the demo documents
