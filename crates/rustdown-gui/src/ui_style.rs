@@ -1195,7 +1195,8 @@ mod tests {
         assert!((scrolled(None) - 40.0).abs() < 0.1, "egui's own step");
         for lines in [1_u32, 3, 10] {
             let got = scrolled(Some(lines));
-            assert!((got - lines as f32 * line).abs() < 0.1, "{lines}: {got}");
+            let wanted = lines as f32 * line;
+            assert!((got - wanted).abs() < 0.1, "{lines}: {got}");
         }
         assert!(scrolled(Some(0)).abs() < 0.1, "the wheel is off");
         let screen = WHEEL_SCREEN_LINES as f32 * line;
