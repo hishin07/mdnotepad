@@ -1334,9 +1334,7 @@ impl FormatStyle {
                 let family = self.bold.as_ref().unwrap_or(&self.regular);
                 FontId::new(self.body_size * NUMBER_FONT_SCALE, family.clone())
             };
-            let mut number = TextFormat::simple(font, crate::md::strengthen_color(self.text));
-            number.line_height = Some(self.list_row);
-            return number;
+            return TextFormat::simple(font, crate::md::strengthen_color(self.text));
         }
 
         let level = usize::from(flags & flag::HEADING);
@@ -1388,9 +1386,6 @@ impl FormatStyle {
         }
         if flags & flag::CODE != 0 {
             format.background = self.code_bg;
-        }
-        if flags & flag::BOX != 0 {
-            format.line_height = Some(self.list_row);
         }
         format.italics = flags & flag::EMPH != 0;
         format.color = color;
@@ -1467,8 +1462,26 @@ fn push_line(
     let revealed = is_revealed(reveal, index);
     let mut leading = line_leading(line, style, revealed);
     for (byte_range, flags) in analysis.line_runs(index) {
-        let format = style.format(flags, revealed, line.spacer);
-        let leading_space = std::mem::take(&mut leading);
+        let mut format = style.format(flags, revealed, line.spacer);
+        let mut leading_space = std::mem::take(&mut leading);
+        let mut byte_range = byte_range;
+        // A marker that shows: the space after it makes the row higher (a
+        // higher visible char would stand above the others).
+        if flags & flag::BOX != 0
+            && (revealed || flags & flag::MARK == 0)
+            && job.text[byte_range.clone()].ends_with(' ')
+        {
+            let space = byte_range.end - 1;
+            if byte_range.start < space {
+                job.sections.push(egui::text::LayoutSection {
+                    leading_space: std::mem::take(&mut leading_space),
+                    byte_range: byte_range.start..space,
+                    format: format.clone(),
+                });
+                byte_range.start = space;
+            }
+            format.line_height = Some(style.list_row);
+        }
         if leading_space == 0.0
             && let Some(last) = job.sections.last_mut()
             && last.byte_range.end == byte_range.start
