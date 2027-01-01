@@ -49,7 +49,8 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"
 
 [Icons]
-Name: "{autoprograms}\MdNotePad"; Filename: "{app}\MdNotePad.exe"
+; "Note" first: Windows finds it when one types "note" in the Start menu.
+Name: "{autoprograms}\Note - MdNotePad"; Filename: "{app}\MdNotePad.exe"
 Name: "{autodesktop}\MdNotePad"; Filename: "{app}\MdNotePad.exe"; Tasks: desktopicon
 
 [Run]
